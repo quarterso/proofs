@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.5 (2026-12-04)
+
 - **`quarter proofs spend FILE... --rules RULES.toml [--month YYYY-MM]`**: where did the money go in a month? Money out
   is totalled by the category your own rules file names (same small format as `fees.toml`: `[[rule]]` with `name` and
   `contains`; the first match wins), each total citing every line it rests on, with its share of the month and the same
