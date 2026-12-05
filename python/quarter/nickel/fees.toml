@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Default fee rules for `quarter-proofs recurring`.
+#
+# Each [[rule]] has a `name` and a list of `contains` phrases. A transaction is a fee when its raw description or its
+# normalised payee contains ANY of the phrases (case-insensitive substring). Extend this by adding [[rule]] blocks or
+# more phrases, or point --fees at your own copy. Standard library parses it; keep one key per line and arrays on one
+# line (strings in double quotes).
+
+[[rule]]
+name = "overdraft"
+contains = ["overdraft", "od fee", "insufficient funds", "nsf fee", "returned item"]
+
+[[rule]]
+name = "foreign transaction"
+contains = ["foreign transaction", "foreign currency", "fx fee", "intl transaction", "cross border"]
+
+[[rule]]
+name = "late"
+contains = ["late fee", "late payment", "past due"]
+
+[[rule]]
+name = "interest charge"
+contains = ["interest charge", "interest charged", "finance charge", "purchase interest"]
+
+[[rule]]
+name = "monthly service"
+contains = ["monthly service", "service charge", "maintenance fee", "account fee", "monthly fee"]
