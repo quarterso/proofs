@@ -316,6 +316,29 @@ class Fees(unittest.TestCase):
         rules = recurring.load_fees(recurring.DEFAULT_FEES)
         names = {r["name"] for r in rules}
         self.assertTrue({"overdraft", "foreign transaction", "late", "interest charge", "monthly service"} <= names)
+        self.assertEqual(recurring.load_fees(), rules)
+
+    def test_the_default_fees_load_from_inside_a_zipapp(self):
+        # quarter-watch.pyz vendors this module; a Path beside __file__ cannot be opened inside a zip.
+        import subprocess
+        import zipfile
+
+        src = Path(recurring.__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            pyz = Path(tmp) / "q.pyz"
+            with zipfile.ZipFile(pyz, "w") as z:
+                for f in sorted(src.rglob("*")):
+                    if f.is_file() and "__pycache__" not in f.parts:
+                        z.write(f, Path("quarter") / f.relative_to(src))
+            code = (
+                "import sys; sys.path.insert(0, sys.argv[1]); from quarter.nickel import recurring; "
+                "assert '.pyz' in recurring.__file__; print(len(recurring.check([])['answers']), len(recurring.load_fees()))"
+            )
+            out = subprocess.run(
+                [sys.executable, "-I", "-c", code, str(pyz)], capture_output=True, text=True, check=False
+            )
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.split(), ["0", str(len(recurring.load_fees()))])
 
 
 class Determinism(unittest.TestCase):

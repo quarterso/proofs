@@ -31,6 +31,7 @@ PAYEE NORMALISATION (deterministic, in order, on the upper-cased counterparty na
 
 from __future__ import annotations
 
+import pkgutil
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -141,12 +142,17 @@ def _toml_value(text: str):
     return m.group(1) if m else text
 
 
-def load_fees(path) -> list:
+def load_fees(path=None) -> list:
     """The fee rules in a fees.toml, as a list of {"name", "contains": [...]}. Standard library only (no tomllib on
-    the 3.9 floor)."""
+    the 3.9 floor). With no path, the fees.toml shipped beside this module, read through pkgutil so it also loads
+    from inside a zipapp such as quarter-watch.pyz."""
+    if path:
+        text = Path(path).read_text(encoding="utf-8")
+    else:
+        text = (pkgutil.get_data(__package__, "fees.toml") or b"").decode("utf-8")
     rules: list = []
     current = None
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
@@ -334,7 +340,7 @@ def dedupe(records: list) -> tuple:
 
 def check(records: list, as_of: str | None = None, fees: str | None = None, inputs: dict | None = None) -> dict:
     """Every recurring, price-rise, variable, new-recurring, duplicate and fee answer, plus the overlap count."""
-    rules = load_fees(fees or DEFAULT_FEES)
+    rules = load_fees(fees)
 
     txns, merged_lines = dedupe(records)
 

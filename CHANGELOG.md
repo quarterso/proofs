@@ -6,6 +6,9 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- The default `fees.toml` now loads from inside a zipapp. `quarter-watch.pyz` vendors the recurring check, and its
+  personal-finance monitor crashed opening the file beside the module. Found verifying the Watch 0.3.3 draft.
+
 ## 0.3.5 (2026-12-04)
 
 - **`quarter proofs spend FILE... --rules RULES.toml [--month YYYY-MM]`**: where did the money go in a month? Money out
