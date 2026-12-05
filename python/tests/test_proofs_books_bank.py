@@ -85,6 +85,22 @@ class BooksBank(unittest.TestCase):
         r = books_bank.check([ledger("2026-11-05", 500, "in")], bank, ACCOUNT)
         self.assertEqual((r["counts"]["bank_only"], r["merged"]), (0, 1))
 
+    def test_a_check_matches_its_bank_line_only_with_the_same_sign(self):
+        # A check out of the bank account is negative in the ledger (a credit to the bank) and negative at the bank.
+        r = books_bank.check([ledger("2026-11-10", -89900, "check")], [rec("CHECK", "2026-11-12", -89900, 2)], ACCOUNT)
+        self.assertEqual(r["counts"]["matched"], 1)
+        flipped = books_bank.check(
+            [ledger("2026-11-10", 89900, "check")], [rec("CHECK", "2026-11-12", -89900, 2)], ACCOUNT
+        )
+        self.assertEqual((flipped["counts"]["matched"], flipped["reversed_sign"]), (0, 1))
+        self.assertIn("1 books line(s) would match only with the sign reversed", books_bank.summary(flipped))
+
+    def test_a_deposit_never_pairs_with_a_payment_of_the_same_size(self):
+        books = [ledger("2026-11-05", 50000, "deposit")]
+        bank = [rec("PAYMENT", "2026-11-05", -50000, 2)]
+        r = books_bank.check(books, bank, ACCOUNT)
+        self.assertEqual(r["counts"], {"books_only": 1, "bank_only": 1, "matched": 0})
+
     def test_accounts_lists_every_ledger_account_most_lines_first(self):
         items = [ledger("2026-11-01", 1, "a"), ledger("2026-11-02", 1, "b"), ledger("2026-11-02", -1, "b", "Rent")]
         self.assertEqual(books_bank.accounts(items), [(ACCOUNT, 2), ("Rent", 1)])

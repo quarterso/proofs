@@ -128,6 +128,20 @@ def check(books_items: list, bank_records: list, account: str, days: int = 3, in
                 )
             )
 
+    # A ledger signed the other way (a credit card or other liability account, which QuickBooks Online signs by balance
+    # change) leaves lines that would pair only with the sign reversed. Say so; never flip it silently.
+    books_left = [a for a in answers if a["kind"] == "books_only"]
+    bank_left = [a for a in answers if a["kind"] == "bank_only"]
+    reversed_pairs = sum(
+        1
+        for a in books_left
+        if any(
+            k["amount_minor"] == -a["amount_minor"]
+            and k["currency"] == a["currency"]
+            and _gap(date.fromisoformat(a["day"]), date.fromisoformat(k["day"])) <= days
+            for k in bank_left
+        )
+    )
     order = {kind: n for n, kind in enumerate(KINDS)}
     answers.sort(key=lambda a: (order[a["kind"]], a["day"], a["amount_minor"]))
     counts = {kind: sum(1 for a in answers if a["kind"] == kind) for kind in KINDS}
@@ -138,6 +152,7 @@ def check(books_items: list, bank_records: list, account: str, days: int = 3, in
         "period": [str(start), str(end)] if start else None,
         "counts": counts,
         "books_outside_period": len(outside),
+        "reversed_sign": reversed_pairs,
         "merged": len(merged),
         "answers": answers,
         "inputs": inputs or {},
@@ -176,6 +191,11 @@ def summary(result: dict) -> str:
         head += f" {result['books_outside_period']} books line(s) outside the bank files' dates were left out."
     if result["merged"]:
         head += f" {result['merged']} overlapping bank line(s) merged."
+    if result.get("reversed_sign"):
+        head += (
+            f" {result['reversed_sign']} books line(s) would match only with the sign reversed: books-bank compares"
+            " bank accounts; a credit card or other liability account is signed the other way in some ledgers."
+        )
     lines = [head]
     for a in result["answers"]:
         if a["kind"] != "matched":
