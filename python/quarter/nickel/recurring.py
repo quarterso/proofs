@@ -8,7 +8,7 @@ reader), then group transactions by payee and answer, one row each:
   variable       a recurring payee whose amount moves up and down by more than 20% (a utility, say); never a rise.
   new_recurring  a recurring, steady-amount payee first seen in the last cycle of the period, not at its start.
   refund         an opposite-sign line for a payee whose charges recur; never read as a price change or a new payee.
-  duplicate      the same payee and amount within 3 days; both lines are listed.
+  duplicate      the same payee and amount, same direction, within 3 days; both lines are listed.
   fee            a line matching a fee rule (see fees.toml); the rule and the line are named.
 
 Every answer cites the file and line of every transaction it rests on. Overlapping statements are counted once: the
