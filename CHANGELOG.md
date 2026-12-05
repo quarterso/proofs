@@ -6,6 +6,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs ap FILE... [--days N]`**: did we pay a vendor twice, or pay into a new bank account? Reads the bill
+  payments in the bank's payment files (NACHA) and answers each once: `bank_changed` (a vendor paid into an account it
+  was never paid into before, by account fingerprint), `duplicate` (the same vendor and amount again within N days,
+  default 14) or `paid`, citing the lines. Example in `examples/ap/` (two made-up weekly files).
 - **`quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N]`**: do the books agree with the bank? The
   bank account's lines in a general ledger export (read by Quarter Ingest as books) against that account's statements,
   one to one by signed amount within N business days (default 3). Answers are `matched`, `books_only` (a deposit that
