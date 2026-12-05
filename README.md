@@ -44,6 +44,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **The same statements and a rules file you own** for `proofs spend` (see [`examples/spend/rules.toml`](examples/spend/rules.toml)).
 - **A general ledger export from your books and the bank's statements of that account** for `proofs books-bank`.
 - **The payment files your bank sent (NACHA)** for `proofs ap`.
+- **The same itemized reconciliation report** (and the Payouts report) for `proofs journal`.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
@@ -53,6 +54,7 @@ python3 -I python/bin/quarter-proofs recurring FILE... [--out DIR] [--fees FILE]
 python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month YYYY-MM] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -88,6 +90,12 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   after earlier payments elsewhere (compared by Quarter Ingest's account fingerprint, never the number); confirm it
   with the vendor by phone. `duplicate` is the same vendor and amount again within `--days` days (default 14). Exit 1
   when either is found.
+- **journal**: `journaled`, `not_journaled`. Journal entries for your books, ready to import (`journal.csv`: entry, date,
+  account, debit, credit, currency). One entry per payout that ties gross to net: the payout to the bank and each
+  bucket of its rows (sales, refunds, disputes, processor fees, adjustments) to its own account, balanced by
+  construction and checked before it is written. A payout that is off or not proved gets no entry; it is listed with
+  gross to net's reason. Rename accounts with `--account bank="Operating Checking"` (keys: bank, charges, refunds,
+  disputes, fees, other). Exit 1 when any payout is not journaled.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace. `payouts` also refuses a
