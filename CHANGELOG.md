@@ -6,6 +6,28 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs recurring FILE... [--out DIR] [--fees FILE] [--json]`** reads one or more bank or card statements
+  through `quarter-ingest` and answers what recurs, one row each: `recurring` (same payee at a regular weekly,
+  monthly, quarterly or yearly gap, with a typical amount, last seen and next expected; 3 hits, or 2 for yearly),
+  `price_rise` (a recurring payee whose amount only rose, with the old and new lines and the change), `variable` (a
+  recurring payee whose amount swings more than 20%, never called a rise), `new_recurring` (a steady payee first seen
+  in the last cycle), `duplicate` (same payee and amount within 3 days, both lines listed), and `fee` (a line matching
+  a rule in the shipped `python/quarter/nickel/fees.toml`, which `--fees` can replace). Every answer cites the file
+  and line of every transaction it rests on; payees are matched by a documented, model-free normaliser (strips store
+  numbers, card suffixes, dates and reference digits); overlapping statement lines (same date, amount and raw
+  description) are counted once and the merge count is reported. Writes `answers.csv` and `answers.jsonl`; `--json`
+  prints the full result. No payload text is invented and nothing leaves the machine. Exit 0 when nothing needs a
+  look, 1 on a price rise, duplicate or fee, 2 when a file is refused (quoting the reader's reason). Standard library
+  only, Python 3.9+. Example in `examples/recurring/`. Also detects a **refund** (an opposite-sign line for a
+  recurring payee, kept out of price-rise and new-payee) and recognises a **biweekly** cadence (for example a
+  payroll credit).
+- **Simulated personal statements fixture.** `fixtures/personal/simulate_personal.py` generates twelve months of
+  made-up bank and card statements for four invented people, in several layouts (signed CSV, debit/credit CSV, card
+  positive CSV, OFX) plus two overlapping card downloads, each with an `answers.json` answer key. One person
+  (`fixtures/personal/avery/`) is checked in, and `python/tests/test_recurring_sim.py` scores `recurring` against its
+  key through the real `quarter-ingest` binary (skipped when `QUARTER_INGEST_BIN` is unset). Everything is invented;
+  no real data.
+
 ## 0.3.2 (2026-12-04)
 
 The first release from this repository, and the first with gross to net and webhooks.

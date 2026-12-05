@@ -39,22 +39,31 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
   or camt.053). Download the Payouts report from Stripe → Reports → Payouts, and the statement from your bank.
 - **Itemized payout reconciliation report** for `proofs gross-to-net` (Stripe → Reports → Payout reconciliation).
 - **Event export** and your **processed-event log** for `proofs webhooks`.
+- **One or more bank or card statements** for `proofs recurring` (a bank CSV, OFX, BAI2 or camt.053). Download each
+  statement from your bank; overlapping downloads are fine, the same line is counted once.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
 python3 -I python/bin/quarter-proofs gross-to-net RECON.csv [PAYOUTS.csv] [BANK.csv] --out DIR
 python3 -I python/bin/quarter-proofs webhooks EVENTS LOG [--as-of TIME] --out DIR
+python3 -I python/bin/quarter-proofs recurring FILE... [--out DIR] [--fees FILE] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
 
 ## What it answers and what it refuses
 
-Each job writes `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl`, and names its answer per payout or event:
+Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl` (`recurring` writes `answers.csv`
+and `answers.jsonl`), and name an answer per payout, event or payee:
 
 - **payouts**: `landed`, `late`, `short`, `over`, `missing`, `failed`, `not proved yet`. Did the payout reach the bank?
 - **gross-to-net**: `ties`, `off` (the rows' lines named), `not proved` (no itemized rows). Does the payout equal its rows?
 - **webhooks**: `processed`, `pending`, `missed`, `at risk`, `duplicate`, `out of order`, `unknown`, `not proved`. Was the event handled once, in order?
+- **recurring**: `recurring`, `price_rise`, `variable`, `new_recurring`, `duplicate`, `fee`. What recurs on the
+  statement, what changed, and what to look at? Each answer cites the file and line of every transaction it uses;
+  payees are matched by a deterministic, model-free normaliser (strips store numbers, card suffixes, dates and
+  reference digits); overlapping statement lines are counted once and the merge count is reported. Fee rules ship in
+  [`python/quarter/nickel/fees.toml`](python/quarter/nickel/fees.toml) and `--fees` points at your own copy.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace.
@@ -70,9 +79,11 @@ would read as a formula.
 - Every file is read through `quarter-ingest`; a format it has no reader for is refused there, not here.
   See [quarterso/ingest](https://github.com/quarterso/ingest) for what reads today.
 - Receipts are hash-chained but **not signed** (signing is [Quarter Receipts](https://github.com/quarterso/receipts)).
-- The checks are pinned by the tests: `test_proofs_cli.py`, `test_proofs_webhooks.py` (both run against a stand-in
-  reader), and `test_real_reader.py` / `test_gross_to_net_spec.py` (against the pinned `quarter-ingest` release; the
-  contract-test CI job and the examples set `QUARTER_INGEST_BIN`).
+- The checks are pinned by the tests: `test_proofs_cli.py`, `test_proofs_webhooks.py`, `test_proofs_recurring.py`
+  (all run against a stand-in reader), and `test_real_reader.py` / `test_gross_to_net_spec.py` /
+  `test_recurring_sim.py` (against the pinned `quarter-ingest` release; the contract-test CI job and the examples set
+  `QUARTER_INGEST_BIN`). `test_recurring_sim.py` scores `recurring` against the made-up statements in
+  `fixtures/personal/` (generator: `fixtures/personal/simulate_personal.py`).
 - Linux and macOS. No independent security review has been done (`SECURITY.md`, `docs/threat-model.md`).
 
 ## Use it with the rest

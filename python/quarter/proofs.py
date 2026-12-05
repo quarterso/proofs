@@ -26,6 +26,7 @@ from pathlib import Path
 from quarter import files
 from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import payouts as nickel
+from quarter.nickel import recurring as recurring_job
 from quarter.nickel import table, webhooks
 
 NEEDS_A_LOOK = ("late", "short", "over", "missing", "not_proved", "failed")
@@ -284,14 +285,63 @@ def webhooks_job(args: list[str]) -> int:
     return 0 if all(x["status"] in ("processed", "pending") for x in result["answers"]) else 1
 
 
+def recurring(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs recurring", description="What recurs on a bank or card statement, and what to look at?"
+    )
+    parser.add_argument("files", nargs="+", help="one or more bank/card files (CSV, OFX, BAI2 or camt.053)")
+    parser.add_argument(
+        "--out", help="a new or empty folder for the answers (default: recurring next to the first file)"
+    )
+    parser.add_argument("--fees", help="a fee-rule file (TOML); default: the shipped fees.toml")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    try:
+        records: list = []
+        shas: list[str] = []
+        for name in a.files:
+            got, sha = _read(Path(name), None)
+            records += got
+            shas.append(sha)
+        folder = _folder(Path(a.files[0]), a.out, "recurring")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    result = recurring_job.check(records, fees=a.fees, inputs={"files_sha256": shas})
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(
+        folder / "answers.csv", [recurring_job.csv_row(x) for x in result["answers"]], recurring_job.COLUMNS
+    )
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(recurring_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every answer and the lines it cites)")
+    return 1 if any(result["counts"][k] for k in recurring_job.NEEDS_A_LOOK) else 0
+
+
 def main(args: list[str]) -> int:
     """Quarter Proofs: one job per subcommand."""
-    jobs = {"payouts": payouts, "gross-to-net": gross_to_net, "webhooks": webhooks_job}
+    jobs = {
+        "payouts": payouts,
+        "gross-to-net": gross_to_net,
+        "webhooks": webhooks_job,
+        "recurring": recurring,
+    }
     if not args or args[0] not in jobs:
         print(
             "usage: quarter proofs payouts PAYOUTS.csv BANK [--out DIR]\n"
             "       quarter proofs gross-to-net RECON.csv [PAYOUTS.csv] [BANK.csv] [--out DIR]\n"
-            "       quarter proofs webhooks EVENTS LOG [--as-of TIME] [--out DIR]",
+            "       quarter proofs webhooks EVENTS LOG [--as-of TIME] [--out DIR]\n"
+            "       quarter proofs recurring FILE... [--out DIR] [--fees FILE] [--json]",
             file=sys.stderr,
         )
         return 2
