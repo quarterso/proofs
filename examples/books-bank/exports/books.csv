@@ -1,0 +1,26 @@
+Example Books Co.
+General Ledger
+November 2026
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Operating Checking,,,,,,,,
+,11/02/2026,Deposit,,Payment Processor,,Processor Clearing,"1,748.60","1,748.60"
+,11/03/2026,Deposit,,Payment Processor,,Processor Clearing,920.15,"2,668.75"
+,11/04/2026,Deposit,,Payment Processor,,Processor Clearing,310.40,"2,979.15"
+,11/06/2026,Expense,,Paper Lantern Supply,,Office Supplies,-84.20,"2,894.95"
+,11/10/2026,Bill Payment (Check),BL-1101,Maple Court Hosting,,Accounts Payable (A/P),-899.00,"1,995.95"
+,11/18/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Accounts Payable (A/P),"-1,200.00",795.95
+Total for Operating Checking,,,,,,,$795.95,
+Processor Clearing,,,,,,,,
+,11/02/2026,Deposit,,Payment Processor,,Operating Checking,"-1,748.60","-1,748.60"
+,11/03/2026,Deposit,,Payment Processor,,Operating Checking,-920.15,"-2,668.75"
+,11/04/2026,Deposit,,Payment Processor,,Operating Checking,-310.40,"-2,979.15"
+Total for Processor Clearing,,,,,,,"-$2,979.15",
+Office Supplies,,,,,,,,
+,11/06/2026,Expense,,Paper Lantern Supply,,Operating Checking,84.20,84.20
+Total for Office Supplies,,,,,,,$84.20,
+Accounts Payable (A/P),,,,,,,,
+,11/10/2026,Bill Payment (Check),BL-1101,Maple Court Hosting,,Operating Checking,899.00,899.00
+,11/18/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Operating Checking,"1,200.00","2,099.00"
+Total for Accounts Payable (A/P),,,,,,,"$2,099.00",
+TOTAL,,,,,,,0.00,
