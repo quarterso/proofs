@@ -11,6 +11,9 @@ reader), then group transactions by payee and answer, one row each:
   duplicate      the same payee and amount, same direction, within 3 days; both lines are listed.
   fee            a line matching a fee rule (see fees.toml); the rule and the line are named.
 
+Every answer says which way the money went: direction is "in" for a positive signed amount (pay, a refund) and "out"
+for anything else (a charge, a fee), the sign spend uses for money in. amount_minor stays the size, never signed.
+
 Every answer cites the file and line of every transaction it rests on. Overlapping statements are counted once: the
 dedupe key is (date, signed amount, raw description with internal whitespace runs collapsed to one space), so two
 downloads of the same line that differ only by whitespace still merge, and how many were merged is reported. The
@@ -104,6 +107,11 @@ def _where(record) -> str:
 
 def _sign(minor: int) -> int:
     return (minor > 0) - (minor < 0)
+
+
+def _direction(minor: int) -> str:
+    """Which way the money went: "in" for a positive signed amount, "out" for the rest."""
+    return "in" if minor > 0 else "out"
 
 
 class _Txn:
@@ -201,6 +209,7 @@ def _answer(kind: str, **fields) -> dict:
         "cadence": None,
         "amount_minor": None,
         "currency": None,
+        "direction": None,
         "count": None,
         "last_seen": None,
         "next_expected": None,
@@ -229,6 +238,7 @@ def _classify(txns: list, cadence: str, period_start, period_end) -> dict:
         "payee": txns[0].payee,
         "cadence": cadence,
         "currency": txns[0].currency,
+        "direction": _direction(txns[0].minor),
         "count": len(txns),
         "last_seen": last.day.isoformat(),
         "next_expected": next_expected,
@@ -300,6 +310,7 @@ def _duplicates(txns: list) -> list:
                         payee=payee,
                         amount_minor=amount,
                         currency=currency,
+                        direction=_direction(signed),
                         count=2,
                         last_seen=b.day.isoformat(),
                         lines=[a.where, b.where],
@@ -367,6 +378,7 @@ def check(records: list, as_of: str | None = None, fees: str | None = None, inpu
                     rule=rule,
                     amount_minor=abs(t.minor),
                     currency=t.currency,
+                    direction=_direction(t.minor),
                     count=1,
                     last_seen=t.day.isoformat(),
                     lines=[t.where],
@@ -405,6 +417,7 @@ def check(records: list, as_of: str | None = None, fees: str | None = None, inpu
                 payee=payee,
                 currency=currency,
                 amount_minor=abs(group[0].minor),
+                direction=_direction(group[0].minor),
                 count=len(group),
                 last_seen=group[-1].day.isoformat(),
                 lines=[t.where for t in group],
@@ -437,6 +450,7 @@ COLUMNS = (
     "cadence",
     "amount_minor",
     "currency",
+    "direction",
     "count",
     "last_seen",
     "next_expected",

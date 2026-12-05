@@ -70,7 +70,8 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
 - **recurring**: `recurring`, `price_rise`, `variable`, `new_recurring`, `duplicate`, `fee`. What recurs on the
   statement, what changed, and what to look at? Each answer cites the file and line of every transaction it uses;
   payees are matched by a deterministic, model-free normaliser (strips store numbers, card suffixes, dates and
-  reference digits); overlapping statement lines are counted once and the merge count is reported. Fee rules ship in
+  reference digits); overlapping statement lines are counted once and the merge count is reported. Every answer has a
+  `direction`, `in` (pay, a refund) or `out` (a charge, a fee), so pay and subscriptions can be told apart. Fee rules ship in
   [`python/quarter/nickel/fees.toml`](python/quarter/nickel/fees.toml) and `--fees` points at your own copy.
 - **spend**: `category`, `unmatched`, `money_in`. Where did the money go in a month? Money out is totalled by the
   category your rules file names (the first `[[rule]]` whose `contains` phrase matches wins), with every line it rests
