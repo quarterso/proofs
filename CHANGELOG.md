@@ -6,6 +6,16 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.8 (2026-12-05)
+
+**Fixed: wrong spend answers on some card files in 0.3.5 to 0.3.7.** A card export that writes purchases as positive
+amounts with a `Type` column of Sale and Return (common on card issuers' CSV downloads) was read with every purchase
+as money in. On such a file, `spend` in 0.3.5, 0.3.6 and 0.3.7 counted the purchases as money in, not as spending, so
+its category totals were wrong. Any other job given such a file (books-bank, say) saw the same flipped direction. If
+you ran one on a file like that, run it again with 0.3.8. Bank files, signed card files, debit and credit columns and
+OFX were read correctly and their answers do not change. 0.3.8 reads through Quarter Ingest v0.3.3, which takes each
+line's direction from that `Type` column.
+
 - **recurring**: every answer has a `direction`, `in` for a positive signed amount (pay, a refund) or `out` (a
   charge, a fee), in answers.jsonl and as a new answers.csv column after `currency`. `amount_minor` stays the size.
   Pay in and subscriptions out can now be told apart and totalled separately.
