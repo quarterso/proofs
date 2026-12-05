@@ -6,8 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.6 (2026-12-05)
+
 - The default `fees.toml` now loads from inside a zipapp. `quarter-watch.pyz` vendors the recurring check, and its
   personal-finance monitor crashed opening the file beside the module. Found verifying the Watch 0.3.3 draft.
+- A missing default `fees.toml` is now an error that names the package, never zero fee rules found in silence.
 
 ## 0.3.5 (2026-12-04)
 
