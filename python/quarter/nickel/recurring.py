@@ -13,8 +13,9 @@ reader), then group transactions by payee and answer, one row each:
 
 Every answer cites the file and line of every transaction it rests on. Overlapping statements are counted once: the
 dedupe key is (date, signed amount, raw description with internal whitespace runs collapsed to one space), so two
-downloads of the same line that differ only by whitespace still merge, and how many were merged is reported. No payload text is
-invented: a payee is the reader's counterparty name or description, run through a documented, model-free normaliser.
+downloads of the same line that differ only by whitespace still merge, and how many were merged is reported. The
+dedupe is a multiset across files: each key keeps as many lines as the file holding the most of them, so real repeats
+inside one statement (two same-day coffees, a genuine double charge) stay. No payload text is invented: a payee is the reader's counterparty name or description, run through a documented, model-free normaliser.
 Standard library only; nothing leaves the machine.
 
 PAYEE NORMALISATION (deterministic, in order, on the upper-cased counterparty name or description):
@@ -306,16 +307,27 @@ def check(records: list, as_of: str | None = None, fees: str | None = None, inpu
     """Every recurring, price-rise, variable, new-recurring, duplicate and fee answer, plus the overlap count."""
     rules = load_fees(fees or DEFAULT_FEES)
 
-    # Dedupe overlapping statement lines on (day, amount, raw description); keep the first, count the rest.
-    seen: dict = {}
+    # Dedupe overlapping statements as a multiset across files. For each (day, amount, raw description) key, keep as
+    # many lines as the file that has the most of them, so two downloads that share a day collapse to one copy while
+    # two real same-day charges inside one statement (two coffees, or a genuine double charge) both stay and reach the
+    # duplicate check. The same file and line read twice (the same file passed twice) is merged first.
+    lines_read: set = set()
+    per_file: dict = {}
+    kept: dict = {}
     txns: list = []
     merged_lines: list = []
     for r in records:
         t = _Txn(r)
-        if t.key in seen:
+        if r.line is not None:
+            if (t.where, t.key) in lines_read:
+                merged_lines.append(t.where)
+                continue
+            lines_read.add((t.where, t.key))
+        nth = per_file[(r.file, t.key)] = per_file.get((r.file, t.key), 0) + 1
+        if nth <= kept.get(t.key, 0):
             merged_lines.append(t.where)
             continue
-        seen[t.key] = t
+        kept[t.key] = nth
         txns.append(t)
 
     txns.sort(key=lambda t: (t.day, t.where))

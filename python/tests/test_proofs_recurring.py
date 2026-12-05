@@ -244,6 +244,44 @@ class Overlap(unittest.TestCase):
         self.assertEqual(of_kind(r, "duplicate"), [])
 
 
+class OverlapIsAMultisetAcrossFiles(unittest.TestCase):
+    """Overlapping downloads collapse; real repeats inside one statement survive (Engineering-PM's review of R1)."""
+
+    def test_two_identical_same_day_lines_in_one_file_are_two_and_a_duplicate(self):
+        r = recurring.check(
+            [
+                rec("CORNER CAFE", "2026-03-02", -500, 2, file="card.csv"),
+                rec("CORNER CAFE", "2026-03-02", -500, 3, file="card.csv"),
+            ]
+        )
+        self.assertEqual(r["merged"], 0)
+        self.assertEqual(one(r, "duplicate")["lines"], ["card.csv line 2", "card.csv line 3"])
+
+    def test_the_same_file_passed_twice_answers_as_once(self):
+        lines = [
+            rec("CORNER CAFE", "2026-03-02", -500, 2, file="card.csv"),
+            rec("CORNER CAFE", "2026-03-02", -500, 3, file="card.csv"),
+            rec("BOOK NOOK", "2026-03-04", -1299, 4, file="card.csv"),
+        ]
+        once = recurring.check(lines)
+        twice = recurring.check(lines + lines)
+        self.assertEqual(twice["answers"], once["answers"])
+        self.assertEqual(twice["merged"], 3)
+
+    def test_overlapping_statements_sharing_a_day_with_two_repeats_each_keep_two(self):
+        q1 = [
+            rec("CORNER CAFE", "2026-03-02", -500, 2, file="q1.csv"),
+            rec("CORNER CAFE", "2026-03-02", -500, 3, file="q1.csv"),
+        ]
+        q1b = [
+            rec("CORNER CAFE", "2026-03-02", -500, 7, file="q1b.csv"),
+            rec("CORNER CAFE", "2026-03-02", -500, 8, file="q1b.csv"),
+        ]
+        r = recurring.check(q1 + q1b)
+        self.assertEqual(r["merged"], 2)
+        self.assertEqual(one(r, "duplicate")["lines"], ["q1.csv line 2", "q1.csv line 3"])
+
+
 class NewRecurring(unittest.TestCase):
     def test_first_seen_in_the_last_cycle(self):
         r = recurring.check(
