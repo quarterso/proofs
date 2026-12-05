@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 from quarter import files
+from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
 from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import payouts as nickel
@@ -453,6 +454,51 @@ def books_bank(args: list[str]) -> int:
     return 1 if result["counts"]["books_only"] or result["counts"]["bank_only"] else 0
 
 
+def ap(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs ap",
+        description="Did we pay a vendor twice, or pay into a new bank account? From your bank's payment files.",
+    )
+    parser.add_argument("files", nargs="+", help="one or more payment files your bank sent (NACHA)")
+    parser.add_argument("--days", type=int, default=14, help="calendar days within which a repeat is a duplicate")
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: ap next to the first file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    if a.days < 0:
+        print(f"quarter: --days {a.days}: give zero or more days", file=sys.stderr)
+        return 2
+    try:
+        records: list = []
+        shas: list[str] = []
+        for name in a.files:
+            got, sha = _read(Path(name), None)
+            if not any(r.type == "bill_payment" for r in got):
+                raise Refused(f"{Path(name).name}: no vendor payments in it; give the payment files your bank sent")
+            records += got
+            shas.append(sha)
+        folder = _folder(Path(a.files[0]), a.out, "ap")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    result = ap_job.check(records, days=a.days, inputs={"files_sha256": shas})
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [ap_job.csv_row(x) for x in result["answers"]], ap_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(ap_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every payment and the lines it cites)")
+    return 1 if result["counts"]["bank_changed"] or result["counts"]["duplicate"] else 0
+
+
 def main(args: list[str]) -> int:
     """Quarter Proofs: one job per subcommand."""
     jobs = {
@@ -462,6 +508,7 @@ def main(args: list[str]) -> int:
         "recurring": recurring,
         "spend": spend,
         "books-bank": books_bank,
+        "ap": ap,
     }
     if not args or args[0] not in jobs:
         print(
@@ -470,7 +517,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs webhooks EVENTS LOG [--as-of TIME] [--out DIR]\n"
             "       quarter proofs recurring FILE... [--out DIR] [--fees FILE] [--json]\n"
             "       quarter proofs spend FILE... [--rules FILE] [--month YYYY-MM] [--out DIR] [--json]\n"
-            "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]",
+            "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
+            "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2

@@ -43,6 +43,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
   statement from your bank; overlapping downloads are fine, the same line is counted once.
 - **The same statements and a rules file you own** for `proofs spend` (see [`examples/spend/rules.toml`](examples/spend/rules.toml)).
 - **A general ledger export from your books and the bank's statements of that account** for `proofs books-bank`.
+- **The payment files your bank sent (NACHA)** for `proofs ap`.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
@@ -51,6 +52,7 @@ python3 -I python/bin/quarter-proofs webhooks EVENTS LOG [--as-of TIME] --out DI
 python3 -I python/bin/quarter-proofs recurring FILE... [--out DIR] [--fees FILE] [--json]
 python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month YYYY-MM] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -81,6 +83,11 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   ledger and at the bank alike). A credit card account is not supported yet: QuickBooks Online signs its lines by
   balance change (a charge is positive) while Xero signs debits positive, so the summary says when lines would match
   only with the sign reversed instead of flipping them.
+- **ap**: `bank_changed`, `duplicate`, `paid`. Did we pay a vendor twice, or pay into a new bank account? Every bill
+  payment in the files gets one answer. `bank_changed` is a vendor paid into an account it was never paid into before,
+  after earlier payments elsewhere (compared by Quarter Ingest's account fingerprint, never the number); confirm it
+  with the vendor by phone. `duplicate` is the same vendor and amount again within `--days` days (default 14). Exit 1
+  when either is found.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace. `payouts` also refuses a
