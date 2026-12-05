@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.4 (2026-12-04)
+
 - **Fix: `recurring` no longer merges two real same-day charges inside one statement.** The overlap dedupe merged any two
   lines with the same date, amount and description, so two identical charges on one statement (two coffees, or a
   genuine double charge) became one and the duplicate check never saw them. It is now a multiset across files: each key
