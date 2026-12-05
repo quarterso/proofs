@@ -11,8 +11,9 @@ reader), then group transactions by payee and answer, one row each:
   duplicate      the same payee and amount within 3 days; both lines are listed.
   fee            a line matching a fee rule (see fees.toml); the rule and the line are named.
 
-Every answer cites the file and line of every transaction it rests on. Overlapping statements (the same date, amount
-and raw description in two downloads) are counted once, and how many were merged is reported. No payload text is
+Every answer cites the file and line of every transaction it rests on. Overlapping statements are counted once: the
+dedupe key is (date, signed amount, raw description with internal whitespace runs collapsed to one space), so two
+downloads of the same line that differ only by whitespace still merge, and how many were merged is reported. No payload text is
 invented: a payee is the reader's counterparty name or description, run through a documented, model-free normaliser.
 Standard library only; nothing leaves the machine.
 
@@ -118,7 +119,11 @@ class _Txn:
 
     @property
     def key(self):
-        return (self.day, self.minor, self.raw)
+        # The overlap-dedupe key: day, signed amount, and the raw description with internal whitespace runs collapsed
+        # to one space. Ingest trims leading and trailing whitespace but keeps internal runs, so two downloads of the
+        # same line that differ only by an internal double space would otherwise not merge; collapsing matches the
+        # payee normaliser and keeps the merge whitespace-insensitive.
+        return (self.day, self.minor, re.sub(r"\s+", " ", self.raw).strip())
 
 
 # ----- fee rules (a tiny TOML subset: [[rule]] tables with string and string-array values) ---------------------------

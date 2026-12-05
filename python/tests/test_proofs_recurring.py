@@ -208,6 +208,22 @@ class Overlap(unittest.TestCase):
         self.assertEqual(a["count"], 3)
         self.assertEqual(of_kind(r, "duplicate"), [])
 
+    def test_an_overlap_differing_only_by_an_internal_double_space_still_merges(self):
+        # Ingest keeps internal whitespace, so the re-download of the Jan line carries a double space. It must still
+        # merge: otherwise the series has a 0-day gap (lost as recurring) and a false same-day duplicate appears.
+        r = recurring.check(
+            [
+                rec("SPOTIFY SUB", "2026-01-15", 999, 2, file="jan.csv"),
+                rec("SPOTIFY  SUB", "2026-01-15", 999, 9, file="feb.csv"),  # same line, internal double space
+                rec("SPOTIFY SUB", "2026-02-14", 999, 3, file="feb.csv"),
+                rec("SPOTIFY SUB", "2026-03-16", 999, 4, file="mar.csv"),
+            ]
+        )
+        self.assertEqual(r["merged"], 1)
+        a = one(r, "recurring")
+        self.assertEqual((a["cadence"], a["count"]), ("monthly", 3))
+        self.assertEqual(of_kind(r, "duplicate"), [])
+
 
 class NewRecurring(unittest.TestCase):
     def test_first_seen_in_the_last_cycle(self):
