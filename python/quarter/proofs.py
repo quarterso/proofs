@@ -28,6 +28,7 @@ from quarter import files
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
 from quarter.nickel import gross_to_net as gtn
+from quarter.nickel import journal as journal_job
 from quarter.nickel import payouts as nickel
 from quarter.nickel import recurring as recurring_job
 from quarter.nickel import spend as spend_job
@@ -499,6 +500,65 @@ def ap(args: list[str]) -> int:
     return 1 if result["counts"]["bank_changed"] or result["counts"]["duplicate"] else 0
 
 
+def journal(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs journal",
+        description="Journal entries for your books, from payouts proved gross to net. Payouts that do not tie are listed.",
+    )
+    parser.add_argument("recon", help="the processor's itemized payout reconciliation report (CSV)")
+    parser.add_argument("payouts", nargs="?", help="the Payouts report (CSV); without it, the report's own payout rows")
+    parser.add_argument(
+        "--account",
+        action="append",
+        default=[],
+        metavar="KEY=NAME",
+        help=f'rename an account: {", ".join(journal_job.ACCOUNTS)} (for example fees="Merchant fees")',
+    )
+    parser.add_argument("--out", help="a new or empty folder for the entries (default: journal next to RECON)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    names: dict = {}
+    for pair in a.account:
+        key, _, name = pair.partition("=")
+        if key not in journal_job.ACCOUNTS or not name.strip():
+            print(
+                f"quarter: --account {pair}: give KEY=NAME, KEY one of {', '.join(journal_job.ACCOUNTS)}",
+                file=sys.stderr,
+            )
+            return 2
+        names[key] = name.strip()
+    try:
+        recon, recon_sha = _read(Path(a.recon), "stripe")
+        inputs = {"recon_sha256": recon_sha}
+        payout_records = None
+        if a.payouts:
+            payout_records, payouts_sha = _read(Path(a.payouts), "stripe")
+            if not any(r.type == "payout" for r in payout_records):
+                raise Refused(f"no payouts in {Path(a.payouts).name}. {HINT_PAYOUTS}")
+            inputs["payouts_sha256"] = payouts_sha
+        folder = _folder(Path(a.recon), a.out, "journal")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    proved = gtn.prove(recon, payout_records, inputs)
+    days = {r.source_id: r.occurred_on for r in (payout_records or recon) if r.type == "payout"}
+    result = journal_job.build(proved, days, names)
+    result["inputs"] = inputs
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "journal.csv", result["lines"], journal_job.COLUMNS)
+    table.write_csv(folder / "answers.csv", result["answers"], journal_job.ANSWER_COLUMNS)
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False, default=str))
+    else:
+        print(journal_job.summary(result))
+        print(f"Entries: {folder} (journal.csv: debit and credit lines to import; answers.csv: every payout)")
+    return 1 if result["counts"]["not_journaled"] else 0
+
+
 def main(args: list[str]) -> int:
     """Quarter Proofs: one job per subcommand."""
     jobs = {
@@ -509,6 +569,7 @@ def main(args: list[str]) -> int:
         "spend": spend,
         "books-bank": books_bank,
         "ap": ap,
+        "journal": journal,
     }
     if not args or args[0] not in jobs:
         print(
@@ -518,7 +579,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs recurring FILE... [--out DIR] [--fees FILE] [--json]\n"
             "       quarter proofs spend FILE... [--rules FILE] [--month YYYY-MM] [--out DIR] [--json]\n"
             "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
-            "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]",
+            "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
+            "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2
