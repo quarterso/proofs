@@ -9,6 +9,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 - **recurring**: every answer has a `direction`, `in` for a positive signed amount (pay, a refund) or `out` (a
   charge, a fee), in answers.jsonl and as a new answers.csv column after `currency`. `amount_minor` stays the size.
   Pay in and subscriptions out can now be told apart and totalled separately.
+- **Reads through Quarter Ingest v0.3.3** (was v0.3.2; same contract and schema hash). v0.3.3 reads a card export that
+  writes purchases positive (a `Type` column of Sale and Return) as money out, so spend and recurring no longer count
+  such card purchases as money in. A real-reader test reads `fixtures/personal/avery/card-positive.csv` and checks a
+  recurring card charge is `out`; it fails on v0.3.2.
 
 ## 0.3.7 (2026-12-05)
 

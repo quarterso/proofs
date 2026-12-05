@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from quarter import files, proofs
 from quarter.files import Record
 from quarter.nickel import payouts as nickel
+from quarter.nickel import recurring
 
 HEADER = (
     "payout_id,effective_at_utc,currency,gross,fee,net,reporting_category,payout_expected_arrival_date,payout_status"
@@ -181,3 +182,25 @@ class RealReaderDefaultPayoutsReport(unittest.TestCase):
                 rows = {r["payout_id"]: r["status"] for r in csv.DictReader(f)}
         self.assertEqual(rows, {"po_1DefaultPaid": "landed", "po_1DefaultReversed": "failed"})
         self.assertIn("1 landed, 1 failed", out.getvalue().splitlines()[0])
+
+
+# A card export that writes purchases positive (a Type column of Sale and Return) must read with purchases as money
+# out, so a recurring card charge says "out". Read through the real binary: the sign comes from the reader, not Proofs.
+AVERY = Path(__file__).resolve().parents[2] / "fixtures" / "personal" / "avery"
+
+
+@unittest.skipUnless(os.environ.get("QUARTER_INGEST_BIN"), "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
+class RealReaderCardDirection(unittest.TestCase):
+    def directions(self, name):
+        result = recurring.check(files.read(AVERY / name))
+        return {(a["kind"], a["payee"]): a["direction"] for a in result["answers"]}
+
+    def test_a_purchase_written_positive_on_a_card_is_out(self):
+        first = (AVERY / "card-positive.csv").read_text(encoding="utf-8").splitlines()[1]
+        self.assertTrue(first.endswith(",Sale,62.99"), first)  # the file itself writes the purchase positive
+        got = self.directions("card-positive.csv")
+        self.assertEqual(got[("recurring", "STREAMFLIX EXAMPLE")], "out")
+        self.assertEqual(got[("refund", "CLOUDBOX STORAGE")], "in")
+
+    def test_the_positive_and_signed_card_files_agree(self):
+        self.assertEqual(self.directions("card-positive.csv"), self.directions("card-signed.csv"))
