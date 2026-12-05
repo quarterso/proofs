@@ -6,6 +6,12 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs payouts` refuses a file that is not a Payouts report.** If any row's id is not a payout id
+  (`po_...`), the whole file is refused before any answer, naming the file and the first offending line:
+  `payouts.csv line 2: id 'ch_A' is not a payout id (po_...); this looks like a charges or balance export: download
+  the Payouts report` (exit `2`). This closes the gap where a charges export (`ch_...`) or balance export (`txn_...`)
+  read as payouts made every row come back `missing` (false alerts). A file whose rows are all `po_...` answers as
+  before; a mixed file is refused as a whole and never part-answered.
 - **`quarter proofs recurring FILE... [--out DIR] [--fees FILE] [--json]`** reads one or more bank or card statements
   through `quarter-ingest` and answers what recurs, one row each: `recurring` (same payee at a regular weekly,
   monthly, quarterly or yearly gap, with a typical amount, last seen and next expected; 3 hits, or 2 for yearly),

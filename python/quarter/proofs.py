@@ -20,6 +20,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -33,6 +34,11 @@ NEEDS_A_LOOK = ("late", "short", "over", "missing", "not_proved", "failed")
 HINT_PAYOUTS = (
     "Export the Payouts report: one row per payout, with its expected arrival date (in the Dashboard, under Reports)."
 )
+# A Stripe payout id is po_ followed by base-62 characters. A charges (ch_), balance-transaction (txn_) or other
+# export carries other prefixes; reading one as payouts made every row come back "missing" (false alerts), so a
+# payouts file with any non-payout id is refused whole, before any answer.
+PAYOUT_ID = re.compile(r"^po_[A-Za-z0-9]+$")
+NOT_A_PAYOUTS_REPORT = "this looks like a charges or balance export: download the Payouts report"
 # The gross-to-net answer, column by column, for answers.csv (bank columns are added only when a bank file is given).
 GTN_COLUMNS = (
     "payout_id",
@@ -80,6 +86,20 @@ def _run(path: Path, kind: str) -> tuple[list[dict], str]:
     return items, hashlib.sha256(data).hexdigest()
 
 
+def _refuse_non_payout_ids(records, name: str) -> None:
+    """Refuse the whole payouts file when any payout row's id is not a payout id (po_...).
+
+    Checked in file order so the refusal names the first offending line. Never part-answers: this runs before the
+    answer is built, so a file that mixes po_ rows with charges or balance rows is refused as one, not split.
+    """
+    for r in records:
+        if r.type != "payout":
+            continue
+        if not PAYOUT_ID.match(r.source_id or ""):
+            where = f"{name} line {r.line}" if r.line is not None else name
+            raise Refused(f"{where}: id {r.source_id!r} is not a payout id (po_...); {NOT_A_PAYOUTS_REPORT}")
+
+
 def _taken(folder: Path) -> bool:
     """A path that holds something already: a file, or a folder that is not empty."""
     return folder.exists() and (not folder.is_dir() or any(folder.iterdir()))
@@ -113,6 +133,7 @@ def payouts(args: list[str]) -> int:
         processor, payouts_sha = _read(Path(a.payouts), "stripe")
         if not any(r.type == "payout" for r in processor):
             raise Refused(f"no payouts in {Path(a.payouts).name}. {HINT_PAYOUTS}")
+        _refuse_non_payout_ids(processor, Path(a.payouts).name)
         bank, bank_sha = _read(Path(a.bank), None)
         folder = _folder(Path(a.bank), a.out)
     except Refused as e:
