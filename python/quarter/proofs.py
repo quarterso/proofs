@@ -26,8 +26,7 @@ from pathlib import Path
 from quarter import files
 from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import payouts as nickel
-from quarter.nickel import webhooks
-from quarter.pipeline import execute, spec
+from quarter.nickel import table, webhooks
 
 NEEDS_A_LOOK = ("late", "short", "over", "missing", "not_proved", "failed")
 HINT_PAYOUTS = (
@@ -120,7 +119,7 @@ def payouts(args: list[str]) -> int:
         return 2
     result = nickel.tie(processor, bank, {"payouts_sha256": payouts_sha, "bank_sha256": bank_sha})
     folder.mkdir(parents=True, exist_ok=True)
-    execute.write_output(spec.Output(folder / "answers.csv", "csv"), execute.rows(result))
+    table.write_csv(folder / "answers.csv", table.rows(result))
     (folder / "receipts.jsonl").write_text(
         "".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in result["receipts"]),
         encoding="utf-8",

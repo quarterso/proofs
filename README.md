@@ -4,7 +4,7 @@ Did every payout reach your bank, does each payout equal its itemized rows, and 
 processed once? One command, an answer per payout or per event, each citing the file lines it rests on.
 
 Quarter Proofs reads your payment and bank exports through [Quarter Ingest](https://github.com/quarterso/ingest)
-and answers three money questions on your own machine. Nothing is sent over the network.
+and answers three money questions on your own machine. Nothing is sent over the network. Needs Python 3.9 or newer.
 
 ## Run it in 60 seconds
 
@@ -52,9 +52,9 @@ python3 -I python/bin/quarter-proofs webhooks EVENTS LOG [--as-of TIME] --out DI
 
 Each job writes `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl`, and names its answer per payout or event:
 
-- **payouts**: `landed`, `late`, `short`, `over`, `missing`, `failed`, `not proved yet` — did the payout reach the bank?
-- **gross-to-net**: `ties`, `off` (the rows' lines named), `not proved` (no itemized rows) — does the payout equal its rows?
-- **webhooks**: `processed`, `pending`, `missed`, `at risk`, `duplicate`, `out of order`, `unknown`, `not proved` — was the event handled once, in order?
+- **payouts**: `landed`, `late`, `short`, `over`, `missing`, `failed`, `not proved yet`. Did the payout reach the bank?
+- **gross-to-net**: `ties`, `off` (the rows' lines named), `not proved` (no itemized rows). Does the payout equal its rows?
+- **webhooks**: `processed`, `pending`, `missed`, `at risk`, `duplicate`, `out of order`, `unknown`, `not proved`. Was the event handled once, in order?
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace.
@@ -77,9 +77,9 @@ would read as a formula.
 
 ## Use it with the rest
 
-- **`quarter`** — `quarter proofs ...` is one of the subcommands of the [quarter](https://github.com/quarterso/quarter) command.
-- **Quarter Ingest** — the reader this tool depends on, [quarterso/ingest](https://github.com/quarterso/ingest) (binary `quarter-ingest`), pinned in `ingest.lock`.
-- **Claude, Cursor, VS Code** — the money skills ship in the Claude plugin. Install it with:
+- **`quarter`**: `quarter proofs ...` is one of the subcommands of the [quarter](https://github.com/quarterso/quarter) command.
+- **Quarter Ingest**: the reader this tool depends on, [quarterso/ingest](https://github.com/quarterso/ingest) (binary `quarter-ingest`), pinned in `ingest.lock`.
+- **Claude, Cursor, VS Code**: the money skills ship in the Claude plugin. Install it with:
 
   ```
   /plugin marketplace add quarterso/skills
@@ -105,9 +105,9 @@ This repository is a faithful extraction of the proofs tool from the `quarter` m
 - **No packaged `quarter-proofs.pyz`.** The standalone command works (`python -m quarter.proofs` and
   `python/bin/quarter-proofs`), but a single-file pyz with the ingest client inside (spec R2 §3) is not built here yet;
   the release ships a source archive.
-- **Vendored modules.** `python/quarter/files.py` (the Quarter Ingest client), `python/quarter/pipeline/` (from
-  Quarter Flows) and `python/tests/stand_in.py` (an Ingest test helper) are vendored copies, pinned in `vendor.lock`
-  and checked in CI; see `python/quarter/VENDORED.md`. Flows is not published yet, so `pipeline/` is pinned pending.
+- **Vendored modules.** `python/quarter/files.py` (the Quarter Ingest client) and `python/tests/stand_in.py` (an
+  Ingest test helper) are vendored copies, pinned in `vendor.lock` and checked in CI; see `python/quarter/VENDORED.md`.
+  Proofs vendors only Quarter Ingest.
 - **macOS CI** turns on when the repo goes public; while private, CI is Linux-only.
 
 See the [Quarter family page](https://github.com/quarterso/quarter) for all the tools.

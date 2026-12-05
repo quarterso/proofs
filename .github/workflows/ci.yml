@@ -15,15 +15,14 @@ concurrency:
 
 jobs:
   test:
-    # The full Quarter Proofs suite. The command imports the vendored Flows pipeline, which needs Python 3.11
-    # (tomllib), so the full suite runs on 3.11 and newer; the 3.9 floor is guarded by the `oldest` job below.
+    # The full Quarter Proofs suite, on the oldest and newest Python this tool supports (standard library only, 3.9+).
     # test_real_reader and test_gross_to_net_spec skip here (no QUARTER_INGEST_BIN); the contract job runs them with
     # the pinned binary. Linux-only while the repo is private.
     name: tests (python ${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.13"]
+        python: ["3.9", "3.13"]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,27 +37,6 @@ jobs:
         run: python3 -I -W error::ResourceWarning -m unittest discover -s tests
       - name: release rules
         run: python3 -I scripts/release-check.py
-
-  oldest:
-    # The oldest supported Python (3.9). Proofs' own money code is standard-library and 3.9-safe; this guards it
-    # against a 3.10-only construct (e.g. itertools.pairwise). The jobs that import the Flows pipeline need 3.11, so
-    # only the Flows-free subset runs here (spec section 5: "3.9 where the floor allows; Flows needs 3.11").
-    name: oldest python (3.9 subset)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.9"
-      - name: proofs money/day/nickel tests on 3.9
-        working-directory: python
-        run: |
-          for t in test_money_and_days test_nickel_payouts; do
-            python3 -I -W error::ResourceWarning -m unittest discover -s tests -p "$t.py"
-          done
 
   contract:
     # R2 spec section 4: read through the pinned, attested Quarter Ingest release. Download v0.3.2, check its SHA-256
@@ -131,8 +109,8 @@ jobs:
       - run: ruff format --check python/
 
   vendor:
-    # The vendored modules must match their pins in vendor.lock (R2 spec section 4). While the source repos are
-    # private this needs a read token for them; set VENDOR_READ_TOKEN. Once they are public, the default token is enough.
+    # The vendored modules must match their pins in vendor.lock (R2 spec section 4). While the source repo is private
+    # this needs a read token for it; set VENDOR_READ_TOKEN. Once it is public, the default token is enough.
     name: vendor copy-check
     runs-on: ubuntu-24.04
     timeout-minutes: 10

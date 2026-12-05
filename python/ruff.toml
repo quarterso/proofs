@@ -1,17 +1,14 @@
 # Ruff settings for the Quarter Proofs Python package.
 line-length = 120
-# Proofs supports Python 3.9 and up (the self-contained tests run on 3.9; the command itself needs 3.11 for tomllib,
-# through the vendored Flows pipeline). Pin the oldest so ruff flags a newer-only construct in OUR code (for example
-# itertools.pairwise, added in 3.10).
+# Proofs supports Python 3.9 and up (standard library only). Pin the oldest so ruff flags a newer-only construct
+# (for example itertools.pairwise, added in 3.10).
 target-version = "py39"
 # Not linted or formatted here:
 #   money.py, bizdays.py  - stay byte-identical to the Quarter platform;
-#   files.py, pipeline/, tests/stand_in.py  - vendored from other tools, never edited in place (see VENDORED.md).
-#     (pipeline/spec.py imports tomllib, a 3.11+ stdlib module that py39 isort would reclassify; it is not our code.)
+#   files.py, tests/stand_in.py  - vendored from Quarter Ingest, never edited in place (see VENDORED.md).
 extend-exclude = [
     "quarter/bizdays.py",
     "quarter/money.py",
     "quarter/files.py",
-    "quarter/pipeline",
     "tests/stand_in.py",
 ]
