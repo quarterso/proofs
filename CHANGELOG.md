@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.3 (2026-12-04)
+
 - **`quarter proofs payouts` refuses a file that is not a Payouts report.** If any row's id is not a payout id
   (`po_...`), the whole file is refused before any answer, naming the file and the first offending line:
   `payouts.csv line 2: id 'ch_A' is not a payout id (po_...); this looks like a charges or balance export: download
@@ -17,7 +19,7 @@ while the version is below 1.0.0 a minor version may change the public interface
   monthly, quarterly or yearly gap, with a typical amount, last seen and next expected; 3 hits, or 2 for yearly),
   `price_rise` (a recurring payee whose amount only rose, with the old and new lines and the change), `variable` (a
   recurring payee whose amount swings more than 20%, never called a rise), `new_recurring` (a steady payee first seen
-  in the last cycle), `duplicate` (same payee and amount within 3 days, both lines listed), and `fee` (a line matching
+  in the last cycle), `duplicate` (same payee and amount in the same direction within 3 days, both lines listed; a charge and its refund are never a duplicate), and `fee` (a line matching
   a rule in the shipped `python/quarter/nickel/fees.toml`, which `--fees` can replace). Every answer cites the file
   and line of every transaction it rests on; payees are matched by a documented, model-free normaliser (strips store
   numbers, card suffixes, dates and reference digits); overlapping statement lines (same date, amount and raw
