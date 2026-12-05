@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Example category rules for `quarter-proofs spend`. Yours will name your own payees.
+#
+# Each [[rule]] has a `name` (the category) and `contains` phrases, matched case-insensitively against a line's
+# description and its normalised payee. The first rule that matches wins, so put specific rules first. A line no rule
+# matches is listed as unmatched, never guessed. One key per line; arrays on one line; strings in double quotes.
+# The payees below are the made-up ones in fixtures/personal.
+
+[[rule]]
+name = "Fees"
+contains = ["service fee", "foreign transaction fee", "overdraft fee", "late payment fee"]
+
+[[rule]]
+name = "Subscriptions"
+contains = ["streamflix", "cloudbox", "tunewave", "newsdaily", "pixelprint"]
+
+[[rule]]
+name = "Home"
+contains = ["maple court rent", "city power"]
+
+[[rule]]
+name = "Food"
+contains = ["mealkit", "bean there", "bistro"]
+
+[[rule]]
+name = "Health and fitness"
+contains = ["fitgym", "pharmacy"]
+
+[[rule]]
+name = "Shopping and travel"
+contains = ["hardware", "outdoor", "books", "skyline air"]
