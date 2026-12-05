@@ -9,7 +9,13 @@ fixtures name their source so CI can keep them in step (R2 spec section 4).
   `processed-events.csv`, the `*.expected.jsonl` records, `expected.json`, and `refused/`). Source:
   [quarterso/ingest](https://github.com/quarterso/ingest) tag `v0.3.2`, path `fixtures/events`. These are the records
   the Rust `stripe-events` and `events-log` readers are tested against; Quarter Proofs keeps a copy for its webhooks
-  tests and example. When Ingest changes them, refresh this copy and compare SHA-256 against the pinned tag.
+  tests and example.
+- `processor/stripe-payouts-default-columns.csv` — a default-columns Stripe Payouts report, read by
+  `test_real_reader.py` (RealReaderDefaultPayoutsReport) through the pinned `quarter-ingest`. Source:
+  [quarterso/ingest](https://github.com/quarterso/ingest) tag `v0.3.2`, path
+  `fixtures/processor/stripe-payouts-default-columns.csv`.
+
+When Ingest changes these, refresh the copy and compare SHA-256 against the pinned tag.
 
 ## Owned by Quarter Proofs
 

@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from stand_in import CONTRACT, StandIn, lines
 
-from quarter import cli
+from quarter import proofs
 from quarter.nickel import webhooks
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "events"
@@ -255,7 +255,7 @@ class Command(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         canned = {"stripe-events.jsonl": lines(CONTRACT, *events), "processed-events.csv": lines(CONTRACT, *log)}
         with StandIn(outputs=canned, **reader), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["proofs", "webhooks", *[str(a) for a in args]])
+            code = proofs.main(["webhooks", *[str(a) for a in args]])
         return code, out.getvalue(), err.getvalue()
 
     def files(self):
@@ -345,7 +345,7 @@ class Command(unittest.TestCase):
     def test_the_usage_names_the_job(self):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["proofs"])
+            code = proofs.main([])
         self.assertEqual(code, 2)
         self.assertIn("quarter proofs webhooks EVENTS LOG", err.getvalue())
 

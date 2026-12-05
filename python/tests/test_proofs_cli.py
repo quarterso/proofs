@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from stand_in import CONTRACT, StandIn, lines
 
-from quarter import cli
+from quarter import proofs
 from quarter.nickel import payouts as nickel
 
 
@@ -77,7 +77,7 @@ class Payouts(unittest.TestCase):
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            code = cli.main(["proofs", "payouts", *[str(a) for a in args]])
+            code = proofs.main(["payouts", *[str(a) for a in args]])
         return code, out.getvalue(), err.getvalue()
 
     def files(self):

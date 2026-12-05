@@ -297,3 +297,9 @@ def main(args: list[str]) -> int:
         )
         return 2
     return jobs[args[0]](args[1:])
+
+
+if __name__ == "__main__":
+    # Standalone: `python -m quarter.proofs JOB ...` runs the same jobs, with the same arguments and output, as
+    # `quarter proofs JOB ...`. The `quarter` command routes here unchanged (quarter.cli: "proofs" -> proofs.main).
+    raise SystemExit(main(sys.argv[1:]))

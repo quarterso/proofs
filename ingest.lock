@@ -1,11 +1,17 @@
 {
-  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test (see README 'Not done yet') downloads this release, checks its SHA-256 and attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here.",
+  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test downloads this release, checks its SHA-256 against SHA256SUMS and its build attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here. schema_sha256 and the archive hashes were captured from the published, attested v0.3.2 release (quarter-ingest 0.3.2; schema_version 0.1.0).",
   "tool": "ingest",
   "repo": "quarterso/ingest",
   "version": "v0.3.2",
   "contract": "quarter-files-read/1",
-  "schema_sha256": "PENDING: capture from `quarter-ingest read --schema-version` of the pinned release binary; not available in this build (no binary fetched).",
+  "schema_version": "0.1.0",
+  "schema_sha256": "32d64fc9e696541b42a5eb7a483265e48dae780547a541769f37c9381833f145",
+  "attestation": {
+    "signer_workflow": "quarterso/ingest/.github/workflows/release.yml"
+  },
   "archives": {
-    "_comment": "Per-target archive SHA-256 to be filled from the pinned release's SHA256SUMS when the contract test is wired."
+    "quarter-ingest-v0.3.2-x86_64-unknown-linux-gnu.tar.gz": "b9f3edd995488c6ec9a449f172b9b72bb229c4e37513c8e4b913efe57afeb6e1",
+    "quarter-ingest-v0.3.2-aarch64-apple-darwin.tar.gz": "b7d62e711ff5ab2969b56d4b945f74e978057e32ba1d57223d6d3136e666ac19",
+    "quarter-ingest-v0.3.2-x86_64-apple-darwin.tar.gz": "83b4a4e68f4ccfee92e5eca6388ecf986c520105c41023397151f80db83ccaad"
   }
 }

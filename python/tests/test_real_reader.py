@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quarter import cli, files
+from quarter import files, proofs
 from quarter.files import Record
 from quarter.nickel import payouts as nickel
 
@@ -174,7 +174,7 @@ class RealReaderDefaultPayoutsReport(unittest.TestCase):
             bank.write_text("Date,Description,Amount\n2026-11-03,STRIPE TRANSFER,1748.60\n2026-11-30,FEE,-1.00\n")
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = cli.main(["proofs", "payouts", str(payouts), str(bank)])
+                code = proofs.main(["payouts", str(payouts), str(bank)])
             # Exit 2 is bad input: the reader refused the file, as 0.2.0 and 0.3.0 did.
             self.assertEqual(code, 1, err.getvalue())
             with (folder / "proofs" / "answers.csv").open(encoding="utf-8") as f:

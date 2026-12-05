@@ -1,15 +1,17 @@
 # Vendored modules in this package
 
-Two parts of this `quarter` package are **not** Quarter Proofs code. They are vendored copies of other Quarter tools
-that Quarter Proofs imports, kept at their original import paths so the proofs code imports unchanged (a pure
-extraction, no behaviour change). They are **never edited in place** here.
+Some files here are **not** Quarter Proofs code. They are vendored copies of other Quarter tools that Quarter Proofs
+imports, kept at their original import paths so the proofs code imports unchanged (a pure extraction, no behaviour
+change). They are **never edited in place** here.
 
 | Path | From | Why Proofs needs it |
 |---|---|---|
-| `files.py` | Quarter Ingest ([quarterso/ingest](https://github.com/quarterso/ingest)) | `quarter.files` — the client that reads every input file through the `quarter-ingest` binary. |
-| `pipeline/` | Quarter Flows (quarterso/flows, not published yet) | `quarter.pipeline` — `proofs.py` writes its output through `execute`/`spec`, and the gross-to-net step is a Flows step. |
+| `files.py` | Quarter Ingest ([quarterso/ingest](https://github.com/quarterso/ingest), v0.3.2) | `quarter.files` — the client that reads every input file through the `quarter-ingest` binary. |
+| `pipeline/` | Quarter Flows (quarterso/flows, not published yet) | `quarter.pipeline` — `proofs.py` writes its output through `execute`/`spec`. |
+| `../tests/stand_in.py` | Quarter Ingest ([quarterso/ingest](https://github.com/quarterso/ingest), v0.3.2) | A stand-in `quarter-ingest` for `test_proofs_cli` and `test_proofs_webhooks`, so they run without the real binary or the `quarter` CLI. |
 
 Everything else under `quarter/` is Quarter Proofs: `proofs.py`, `nickel/`, `money.py`, `bizdays.py`, `__init__.py`.
+The standalone entrypoints `quarter/proofs.py` (`python -m quarter.proofs`) and `bin/quarter-proofs` are Proofs' own.
 
 Each vendored file is pinned by source repo, tag and SHA-256 in [`../../vendor.lock`](../../vendor.lock).
 

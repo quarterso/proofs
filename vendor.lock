@@ -1,5 +1,5 @@
 {
-  "_comment": "Vendored copies of other Quarter tools' Python that Quarter Proofs imports at runtime. Each file sits at its original import path (never edited in place) and is pinned here by source repo, tag and SHA-256. Refresh and re-pin with: python3 scripts/vendor.py . Verify in CI with: python3 scripts/vendor.py --check (R2 spec section 4).",
+  "_comment": "Vendored copies of other Quarter tools' Python that Quarter Proofs imports (at runtime, and one test helper). Each file sits at its original import path (never edited in place) and is pinned here by source repo, tag and SHA-256. Refresh and re-pin with: python3 scripts/vendor.py . Verify in CI with: python3 scripts/vendor.py --check (R2 spec section 4).",
   "entries": [
     {
       "dest": "python/quarter/files.py",
@@ -9,6 +9,15 @@
       "sha256": "53ecc287d3d6e39b2ae05d91c70bfa37f395f1ae813332d36b4644ec853b84f0",
       "pending": false,
       "note": "The Quarter Ingest Python client. ingest v0.3.2 is published; this file is byte-identical to quarter main e849738."
+    },
+    {
+      "dest": "python/tests/stand_in.py",
+      "repo": "quarterso/ingest",
+      "ref": "v0.3.2",
+      "src": "python/tests/stand_in.py",
+      "sha256": "83546282adf302ea5ba13de2cd7b4660021d512a358780a096ad92233322c44d",
+      "pending": false,
+      "note": "A stand-in quarter-ingest binary (standard library only) that test_proofs_cli and test_proofs_webhooks use so they run without the real reader or the quarter CLI."
     },
     {
       "dest": "python/quarter/pipeline/__init__.py",

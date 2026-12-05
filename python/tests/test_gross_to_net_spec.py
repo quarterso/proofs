@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "python"))
 
-from quarter import cli
+from quarter import proofs
 
 FIX = ROOT / "fixtures" / "processor" / "gross-to-net"
 RECON = FIX / "payout-reconciliation.csv"
@@ -75,7 +75,7 @@ def run_job(*args):
     out = Path(tempfile.mkdtemp()) / "proofs"
     sink_o, sink_e = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(sink_o), contextlib.redirect_stderr(sink_e):
-        code = cli.main(["proofs", "gross-to-net", *[str(a) for a in args], "--out", str(out)])
+        code = proofs.main(["gross-to-net", *[str(a) for a in args], "--out", str(out)])
     return code, out, sink_o.getvalue(), sink_e.getvalue()
 
 
