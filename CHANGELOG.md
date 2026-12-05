@@ -6,6 +6,12 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **Fix: `recurring` no longer merges two real same-day charges inside one statement.** The overlap dedupe merged any two
+  lines with the same date, amount and description, so two identical charges on one statement (two coffees, or a
+  genuine double charge) became one and the duplicate check never saw them. It is now a multiset across files: each key
+  keeps as many lines as the file holding the most of them, so overlapping downloads still collapse and the same file
+  passed twice still answers as once (found in Engineering-PM's review).
+
 ## 0.3.3 (2026-12-04)
 
 - **`quarter proofs payouts` refuses a file that is not a Payouts report.** If any row's id is not a payout id
