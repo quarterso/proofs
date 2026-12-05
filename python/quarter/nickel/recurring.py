@@ -149,7 +149,10 @@ def load_fees(path=None) -> list:
     if path:
         text = Path(path).read_text(encoding="utf-8")
     else:
-        text = (pkgutil.get_data(__package__, "fees.toml") or b"").decode("utf-8")
+        data = pkgutil.get_data(__package__, "fees.toml")
+        if data is None:
+            raise FileNotFoundError(f"the default fees.toml is missing from {__package__}; pass a fees file")
+        text = data.decode("utf-8")
     rules: list = []
     current = None
     for line in text.splitlines():

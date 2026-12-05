@@ -318,6 +318,13 @@ class Fees(unittest.TestCase):
         self.assertTrue({"overdraft", "foreign transaction", "late", "interest charge", "monthly service"} <= names)
         self.assertEqual(recurring.load_fees(), rules)
 
+    def test_a_missing_default_fees_file_is_an_error_not_zero_rules(self):
+        with mock.patch.object(recurring.pkgutil, "get_data", return_value=None):
+            with self.assertRaises(FileNotFoundError):
+                recurring.load_fees()
+            with self.assertRaises(FileNotFoundError):
+                recurring.check([])
+
     def test_the_default_fees_load_from_inside_a_zipapp(self):
         # quarter-watch.pyz vendors this module; a Path beside __file__ cannot be opened inside a zip.
         import subprocess
