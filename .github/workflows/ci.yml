@@ -42,7 +42,8 @@ jobs:
     # R2 spec section 4: read through the pinned, attested Quarter Ingest release. Download v0.3.3, check its SHA-256
     # against SHA256SUMS and its build attestation, set QUARTER_INGEST_BIN, and run the real-reader, CLI and example
     # tests against it. A test fails if the binary's contract or schema hash is not the one pinned in ingest.lock.
-    name: contract test (ingest v0.3.3)
+    # The job name is a required status check on main; it keeps its first version until that check is renamed.
+    name: contract test (ingest v0.3.2)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
