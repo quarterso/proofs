@@ -183,6 +183,25 @@ class Duplicate(unittest.TestCase):
         self.assertEqual((a["amount_minor"], a["count"]), (2500, 2))
         self.assertEqual(len(a["lines"]), 2)
 
+    def test_a_charge_and_its_refund_within_three_days_are_not_a_duplicate(self):
+        r = recurring.check(
+            [
+                rec("CLOUDBOX STORAGE", "2026-05-03", -299, 2),
+                rec("CLOUDBOX STORAGE", "2026-05-06", 299, 3),
+            ]
+        )
+        self.assertEqual(of_kind(r, "duplicate"), [])
+
+    def test_two_charges_beside_a_refund_are_still_a_duplicate(self):
+        r = recurring.check(
+            [
+                rec("CLOUDBOX STORAGE", "2026-05-03", -299, 2),
+                rec("CLOUDBOX STORAGE", "2026-05-04", -299, 3),
+                rec("CLOUDBOX STORAGE", "2026-05-05", 299, 4),
+            ]
+        )
+        self.assertEqual(one(r, "duplicate")["lines"], ["bank.csv line 2", "bank.csv line 3"])
+
     def test_same_amount_four_days_apart_is_not_a_duplicate(self):
         r = recurring.check(
             [

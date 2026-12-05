@@ -87,6 +87,23 @@ class Acceptance(unittest.TestCase):
             got = [a["kind"] for a in self.look(nr["payee"]) if a["kind"] in RECUR_KINDS]
             self.assertEqual(got, [], f"{nr['payee']} wrongly called {got}")
 
+    def test_no_answer_the_key_does_not_expect(self):
+        """Exact sets, not just "found": an extra recurring payee, duplicate, fee or price rise fails here."""
+        norm = recurring.normalise
+        want = {
+            "recurring": {norm(r["payee"]) for r in self.key["recurring"]},
+            "duplicate": {norm(d["payee"]) for d in self.key["duplicate"]},
+            "fee": {norm(f["payee"]) for f in self.key["fee"]},
+            "price_rise": {norm(p["payee"]) for p in self.key["price_rise"]},
+        }
+        got = {
+            "recurring": {p for p, a in self.by_payee.items() if RECUR_KINDS & {x["kind"] for x in a}},
+            "duplicate": {p for p, a in self.by_payee.items() if any(x["kind"] == "duplicate" for x in a)},
+            "fee": {p for p, a in self.by_payee.items() if any(x["kind"] == "fee" for x in a)},
+            "price_rise": {p for p, a in self.by_payee.items() if any(x["kind"] == "price_rise" for x in a)},
+        }
+        self.assertEqual(got, want)
+
     def test_the_overlapping_downloads_merge_to_the_shared_line_count(self):
         q = recurring.check(_read("card-positive-q1.csv", "card-positive-q1b.csv"))
         self.assertEqual(q["merged"], self.key["overlap"]["shared_lines"])

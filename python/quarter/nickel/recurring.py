@@ -273,12 +273,14 @@ def _classify(txns: list, cadence: str, period_start, period_end) -> dict:
 
 
 def _duplicates(txns: list) -> list:
-    """Duplicate answers: same payee and amount within DUPLICATE_DAYS days. One row per adjacent pair."""
+    """Duplicate answers: same payee and amount, in the same direction, within DUPLICATE_DAYS days. One row per
+    adjacent pair. A charge and its refund have opposite signs, so they are never a duplicate."""
     out = []
     by_key: dict = {}
     for t in txns:
-        by_key.setdefault((t.payee, abs(t.minor), t.currency), []).append(t)
-    for (payee, amount, currency), group in by_key.items():
+        by_key.setdefault((t.payee, t.minor, t.currency), []).append(t)
+    for (payee, signed, currency), group in by_key.items():
+        amount = abs(signed)
         group = sorted(group, key=lambda t: (t.day, t.where))
         for a, b in zip(group, group[1:]):
             if 0 <= (b.day - a.day).days <= DUPLICATE_DAYS:
