@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.7 (2026-12-05)
+
 - **`quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]...`**: journal entries for your books from
   payouts proved gross to net. One balanced entry per payout that ties (payout to the bank; sales, refunds, disputes,
   processor fees and adjustments to their own accounts), written as debit and credit lines in major units ready to
