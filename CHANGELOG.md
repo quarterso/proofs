@@ -6,6 +6,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.2 (2026-12-04)
+
+The first release from this repository, and the first with gross to net and webhooks.
+
 - **Split out of the [quarter](https://github.com/quarterso/quarter) monorepo** into its own repository,
   with history. Quarter Proofs is the payout, gross-to-net and webhooks checks (`python/quarter/proofs.py`,
   the `nickel` jobs, and `money.py` / `bizdays.py`). No behaviour change in the split.
