@@ -33,7 +33,7 @@ jobs:
       - name: the vendored copies match their pins
         run: python3 scripts/vendor.py --check
         env:
-          GITHUB_TOKEN: ${{ secrets.VENDOR_READ_TOKEN || github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
       - name: build the archive
         run: |
           set -eu

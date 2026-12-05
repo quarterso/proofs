@@ -54,7 +54,7 @@ jobs:
           python-version: "3.13"
       - name: download and verify the pinned quarter-ingest release
         env:
-          GH_TOKEN: ${{ secrets.VENDOR_READ_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           ver=$(python3 -c "import json;print(json.load(open('ingest.lock'))['version'])")
@@ -109,8 +109,8 @@ jobs:
       - run: ruff format --check python/
 
   vendor:
-    # The vendored modules must match their pins in vendor.lock (R2 spec section 4). While the source repo is private
-    # this needs a read token for it; set VENDOR_READ_TOKEN. Once it is public, the default token is enough.
+    # The vendored modules must match their pins in vendor.lock (R2 spec section 4). The source, quarterso/ingest, is
+    # public, so the job's own read-only token is enough; no secret is used.
     name: vendor copy-check
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -123,7 +123,7 @@ jobs:
           python-version: "3.13"
       - run: python3 scripts/vendor.py --check
         env:
-          GITHUB_TOKEN: ${{ secrets.VENDOR_READ_TOKEN || github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
 
   secrets:
     # gitleaks over the whole history, from the official release checked against its published SHA-256.
