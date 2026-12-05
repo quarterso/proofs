@@ -66,7 +66,10 @@ and `answers.jsonl`), and name an answer per payout, event or payee:
   [`python/quarter/nickel/fees.toml`](python/quarter/nickel/fees.toml) and `--fees` points at your own copy.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
-A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace.
+A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace. `payouts` also refuses a
+file that is not a Payouts report: if any row's id is not a payout id (`po_...`), the whole file is refused before any
+answer (`payouts.csv line 2: id 'ch_A' is not a payout id (po_...); this looks like a charges or balance export:
+download the Payouts report`), so a charges (`ch_...`) or balance (`txn_...`) export is never read as payouts.
 
 **Exit codes:** `0` every payout/event is clear, `1` something needs a look, `2` a bad input or misuse.
 
