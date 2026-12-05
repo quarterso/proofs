@@ -6,6 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]...`**: journal entries for your books from
+  payouts proved gross to net. One balanced entry per payout that ties (payout to the bank; sales, refunds, disputes,
+  processor fees and adjustments to their own accounts), written as debit and credit lines in major units ready to
+  import; payouts that are off or not proved are listed with the reason, never forced to balance. Example in
+  `examples/journal/` (the gross-to-net fixtures).
 - **`quarter proofs ap FILE... [--days N]`**: did we pay a vendor twice, or pay into a new bank account? Reads the bill
   payments in the bank's payment files (NACHA) and answers each once: `bank_changed` (a vendor paid into an account it
   was never paid into before, by account fingerprint), `duplicate` (the same vendor and amount again within N days,
