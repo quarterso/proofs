@@ -41,20 +41,22 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **Event export** and your **processed-event log** for `proofs webhooks`.
 - **One or more bank or card statements** for `proofs recurring` (a bank CSV, OFX, BAI2 or camt.053). Download each
   statement from your bank; overlapping downloads are fine, the same line is counted once.
+- **The same statements and a rules file you own** for `proofs spend` (see [`examples/spend/rules.toml`](examples/spend/rules.toml)).
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
 python3 -I python/bin/quarter-proofs gross-to-net RECON.csv [PAYOUTS.csv] [BANK.csv] --out DIR
 python3 -I python/bin/quarter-proofs webhooks EVENTS LOG [--as-of TIME] --out DIR
 python3 -I python/bin/quarter-proofs recurring FILE... [--out DIR] [--fees FILE] [--json]
+python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month YYYY-MM] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
 
 ## What it answers and what it refuses
 
-Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl` (`recurring` writes `answers.csv`
-and `answers.jsonl`), and name an answer per payout, event or payee:
+Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl` (`recurring` and `spend` write
+`answers.csv` and `answers.jsonl`), and name an answer per payout, event or payee:
 
 - **payouts**: `landed`, `late`, `short`, `over`, `missing`, `failed`, `not proved yet`. Did the payout reach the bank?
 - **gross-to-net**: `ties`, `off` (the rows' lines named), `not proved` (no itemized rows). Does the payout equal its rows?
@@ -64,6 +66,11 @@ and `answers.jsonl`), and name an answer per payout, event or payee:
   payees are matched by a deterministic, model-free normaliser (strips store numbers, card suffixes, dates and
   reference digits); overlapping statement lines are counted once and the merge count is reported. Fee rules ship in
   [`python/quarter/nickel/fees.toml`](python/quarter/nickel/fees.toml) and `--fees` points at your own copy.
+- **spend**: `category`, `unmatched`, `money_in`. Where did the money go in a month? Money out is totalled by the
+  category your rules file names (the first `[[rule]]` whose `contains` phrase matches wins), with every line it rests
+  on, its share of the month, and the same category the month before. A line no rule matches is `unmatched` and listed,
+  never guessed; there is no model and no built-in category list. Money in is totalled apart. Exit 1 when any line is
+  unmatched, so you can add a rule.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace. `payouts` also refuses a

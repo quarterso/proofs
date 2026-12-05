@@ -6,6 +6,14 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs spend FILE... --rules RULES.toml [--month YYYY-MM]`**: where did the money go in a month? Money out
+  is totalled by the category your own rules file names (same small format as `fees.toml`: `[[rule]]` with `name` and
+  `contains`; the first match wins), each total citing every line it rests on, with its share of the month and the same
+  category in the month before. A line no rule matches is listed as `unmatched`, never guessed: there is no model and no
+  built-in category list. Money in is totalled apart; each currency apart; overlapping statements counted once. Writes
+  `answers.csv` and `answers.jsonl`; exit 0, 1 when a line is unmatched, 2 on a refused file or a bad `--month`.
+  Example in `examples/spend/`. The overlap dedupe is now one shared `recurring.dedupe()` (no behaviour change).
+
 ## 0.3.4 (2026-12-04)
 
 - **Fix: `recurring` no longer merges two real same-day charges inside one statement.** The overlap dedupe merged any two
