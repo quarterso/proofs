@@ -1,0 +1,7 @@
+# Default owner for everything in this repository.
+* @martin-k-m
+
+# Workflow and vendoring changes get extra scrutiny (R2 spec section 5; split addendum item 5).
+/.github/ @martin-k-m
+/vendor.lock @martin-k-m
+/scripts/vendor.py @martin-k-m

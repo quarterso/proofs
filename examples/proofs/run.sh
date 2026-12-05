@@ -6,7 +6,7 @@ export QUARTER_INGEST_BIN="${QUARTER_INGEST_BIN:-$PWD/target/debug/quarter-inges
 out=$(mktemp -d)
 quarter="python3 -I $PWD/python/bin/quarter"
 # One payout landed, one is late and one is missing, so the command exits 1 and names the two.
-if $quarter proofs payouts examples/flows/exports/payouts.csv examples/flows/exports/bank.csv --out "$out/answers" > "$out/summary.txt"; then
+if $quarter proofs payouts examples/proofs/exports/payouts.csv examples/proofs/exports/bank.csv --out "$out/answers" > "$out/summary.txt"; then
   echo "proofs should exit 1: one payout is late and one is missing" >&2
   exit 1
 fi

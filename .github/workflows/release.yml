@@ -1,0 +1,76 @@
+name: release
+
+# On a version tag only. Packages the Quarter Proofs source tree (the python/ package, examples, docs and licences)
+# into one archive, attaches SHA-256 checksums and a build attestation, and opens a DRAFT release for a person to
+# publish by hand. Uses GITHUB_TOKEN only.
+#
+# NOT YET: the standalone quarter-proofs.pyz (the python command with the Quarter Ingest client inside, and the
+# quarter-ingest binary beside it) is not built here. See the README "Not done yet". Until then this release ships the
+# source archive, not a runnable bundle.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    name: source archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: the vendored copies match their pins
+        run: python3 scripts/vendor.py --check
+        env:
+          GITHUB_TOKEN: ${{ secrets.VENDOR_READ_TOKEN || github.token }}
+      - name: build the archive
+        run: |
+          set -eu
+          name="quarter-proofs-${GITHUB_REF_NAME}"
+          mkdir "$name"
+          cp -r python examples fixtures docs scripts LICENSE NOTICE README.md CHANGELOG.md SECURITY.md \
+                CODE_OF_CONDUCT.md CONTRIBUTING.md vendor.lock ingest.lock "$name/"
+          find "$name" -name __pycache__ -type d -prune -exec rm -rf {} +
+          tar -czf "$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive
+          path: quarter-proofs-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: [archive]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write      # to create the draft release
+      id-token: write      # for the build attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Quarter Proofs $GITHUB_REF_NAME" \
+            --notes "Draft. Checksums in SHA256SUMS; provenance with: gh attestation verify FILE --repo $GITHUB_REPOSITORY"

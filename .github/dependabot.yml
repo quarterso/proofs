@@ -1,0 +1,12 @@
+version: 2
+# GitHub Actions only (the Python package is standard-library). Dependabot bumps a pinned action SHA and its version
+# comment, nothing looser. It never auto-merges, and a PR that touches .github/ gets a workflow review like any other
+# (R2 spec section 5; split addendum item 5). The pinned action SHAs stay pinned.
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

@@ -1,0 +1,55 @@
+{
+  "_comment": "Vendored copies of other Quarter tools' Python that Quarter Proofs imports at runtime. Each file sits at its original import path (never edited in place) and is pinned here by source repo, tag and SHA-256. Refresh and re-pin with: python3 scripts/vendor.py . Verify in CI with: python3 scripts/vendor.py --check (R2 spec section 4).",
+  "entries": [
+    {
+      "dest": "python/quarter/files.py",
+      "repo": "quarterso/ingest",
+      "ref": "v0.3.2",
+      "src": "python/quarter/files.py",
+      "sha256": "53ecc287d3d6e39b2ae05d91c70bfa37f395f1ae813332d36b4644ec853b84f0",
+      "pending": false,
+      "note": "The Quarter Ingest Python client. ingest v0.3.2 is published; this file is byte-identical to quarter main e849738."
+    },
+    {
+      "dest": "python/quarter/pipeline/__init__.py",
+      "repo": "quarterso/flows",
+      "ref": "v0.3.3",
+      "src": "python/quarter/pipeline/__init__.py",
+      "sha256": "c9eb5b136f91ef0c8fe380e97f75473cda3d128d33b6b23c1949b61c8158b84c",
+      "pending": true,
+      "fallback_repo": "quarterso/quarter",
+      "fallback_ref": "e849738e6e4285c414b3e0782c4886d57d6bd2a8",
+      "note": "Quarter Flows is not published yet; the expected tag is v0.3.3 (split order: proofs, then flows). Until it exists, verify against the quarter monorepo commit this was carved from."
+    },
+    {
+      "dest": "python/quarter/pipeline/execute.py",
+      "repo": "quarterso/flows",
+      "ref": "v0.3.3",
+      "src": "python/quarter/pipeline/execute.py",
+      "sha256": "fa6ac938f9621ea5363cc56366b2085e7809130191c081787722007d46171ec9",
+      "pending": true,
+      "fallback_repo": "quarterso/quarter",
+      "fallback_ref": "e849738e6e4285c414b3e0782c4886d57d6bd2a8"
+    },
+    {
+      "dest": "python/quarter/pipeline/runner.py",
+      "repo": "quarterso/flows",
+      "ref": "v0.3.3",
+      "src": "python/quarter/pipeline/runner.py",
+      "sha256": "e93e5285e210eba1a8385c5bc9aa814c37fa6549cf9c55eb6fb33ecd2984abda",
+      "pending": true,
+      "fallback_repo": "quarterso/quarter",
+      "fallback_ref": "e849738e6e4285c414b3e0782c4886d57d6bd2a8"
+    },
+    {
+      "dest": "python/quarter/pipeline/spec.py",
+      "repo": "quarterso/flows",
+      "ref": "v0.3.3",
+      "src": "python/quarter/pipeline/spec.py",
+      "sha256": "d79dbb45ed3ef5d80c705cda8f6606ad33aa2057f101016f9997207272c42cb4",
+      "pending": true,
+      "fallback_repo": "quarterso/quarter",
+      "fallback_ref": "e849738e6e4285c414b3e0782c4886d57d6bd2a8"
+    }
+  ]
+}

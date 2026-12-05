@@ -1,6 +1,6 @@
-Quarter: Quarter Ingest (the quarter-files, readers and schema crates), Quarter Receipts (the receipt crate and
-the Python verifier), Quarter Flows and Quarter Proofs (python/), the Quarter plugin and its Quarter Guard skills,
-and the Pulley exit check.
+Quarter Proofs: the payout, gross-to-net and webhooks checks (python/quarter/proofs.py and the nickel jobs),
+with the money and business-day helpers (money.py, bizdays.py). It reads files through Quarter Ingest
+(the vendored quarter.files client) and shares a pipeline step with Quarter Flows (the vendored quarter.pipeline).
 Copyright 2026 Martin Muskov
 
 Licensed under the Apache License, Version 2.0. See the LICENSE file.

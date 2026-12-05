@@ -1,99 +1,30 @@
 # Changelog
 
-Changes to the crates in this repository are listed here. Versions follow semantic versioning. While the version is below 1.0.0, a minor version may change the public API. The receipt format carries its own version in its signing prefix, `open-finance-receipt/1`. A change to the signed bytes will change that number.
+All notable changes to Quarter Proofs are recorded here, following
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning;
+while the version is below 1.0.0 a minor version may change the public interface.
 
 ## Unreleased
 
-- **An MCP bundle for one-click install.** `mcpb/manifest.json` describes the `quarter` MCP server (the four tools: `list_files`, `check_file`, `read_file`, `proofs_payouts`), and the release builds `quarter-mcp-v<version>.mcpb` with the `quarter-ingest` binary for macOS (arm64, x64) and Linux (x64). A repository `server.json` names it `io.github.quarterso/quarter` for the MCP registry. README gains a "Use it in Claude, Cursor, VS Code" section.
-- **`quarter-ingest check` names a format it has no reader for, instead of blaming the closest reader.** A file no reader reads whole, but which plainly is an MT940 statement, a camt.052 or camt.054 message, a pain.001, pain.002 or pain.008 file, a QuickBooks IIF or Quicken QIF export, a SAP MultiCash export or a BRS statement, is now refused with "this looks like ...; Quarter Ingest has no ... reader yet", and `check` gives `"detected"` beside `reads_as`. Before, most of these were refused with an unrelated reader's complaint, such as a PayPal download missing its Date column. Files a reader reads are unchanged, and a file with no known signature keeps the old message. On the public sample files, 97 refusals now name their format (IIF 40, camt.054 21, MT940 17, camt.052 10, QIF 5, pain.001 4).
-- **Quarter Proofs proves a payout gross to net**: `quarter proofs gross-to-net RECON.csv [PAYOUTS.csv] [BANK.csv]` reads a processor's itemized payout reconciliation report and, per payout, sorts its rows into charges, refunds, disputes, fees and other, adds them up, and answers whether they tie to the Payouts report's amount (ties, off with the rows' lines named, or not proved when there are no rows). Rows whose payout the report does not hold are listed apart, never dropped. Amounts stay in minor units with the currency's own exponent; a negative payout is a debit; no customer name, email or description reaches an output. Writes `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl`. Also a Quarter Flows step (`use = "gross_to_net"`) with a `payout_off` check. Exit 0, 1 or 2.
-- **`quarter proofs webhooks EVENTS LOG` checks the processed-event log against the processor's event export**: one answer per event (processed, pending, missed, at_risk, duplicate, out_of_order, unknown, not_proved), each citing the lines it rests on, with hash-chained receipts. It reads both files through quarter-ingest (reader kinds `stripe-events` and `events-log`), never over the network, and never writes an event's payload. Exit 0 when every event is processed or pending, 1 when any needs a look, 2 on a bad input or a `--as-of` before the files end.
-- **A Stripe Payouts report row whose payout id is not a payout is refused at its line.** A payout row whose id does not start `po_` (a charge id, say) was read before as a payout. It never changed a Quarter Proofs answer to landed or failed, but it was not a payout Stripe wrote. Test-mode and connected-account payouts start `po_` too and read as before. A payout with a positive gross is a negative payout, a debit from the bank, and still reads.
-- **Quarter Watch v1**: monitors on a pipeline's outputs, run from your own machine. Watch a pipeline with `[[monitor]]` and `[[alert]]` tables in its file, then `quarter watch run PIPELINE` on its `[schedule]` in the foreground: each run evaluates the monitors and appends alerts to `alerts.jsonl` (hash-chained, like the run receipts). `quarter watch alerts FOLDER [--open]` lists them, `quarter watch alerts verify FOLDER` re-checks the chain, `quarter watch mute`/`unmute` silence a monitor with a reason (at most 30 days, evaluation never stops), and `quarter watch dashboard FOLDER` writes one static HTML page of what ran and what fired. It reads only and moves no money; email and Slack alerts carry no amount or counterparty unless an `[[alert]]` sets `send_amounts = true`, and a secret in the file is refused at its line. Example in `examples/watch/`. Email goes over TLS (smtps://, or smtp:// upgraded with STARTTLS) with the login from QUARTER_SMTP_URL, and a Slack webhook must be https; only a server on this machine may be plain.
-- **`read --mask` and the MCP read now mask email addresses in the text shown.** An email (a local part, an `@`, and a domain whose last label is at least two letters, with a dot between two non-empty labels) is shown as its first character, `***` and the domain kept: `jane.doe@example.com` becomes `j***@example.com`. This is on the display path only, on top of `schema::mask`; receipts and record bytes are unchanged, and names are never masked. `@handle`, `a@b` with no dot, `10@12.50` (a quantity at a price), a trailing-dot domain, a non-ASCII local part, amounts and dates are left alone, and masking twice changes nothing.
-- **Corrected:** the `read_file` MCP tool said "Text is masked", but it masked long digit runs and card numbers only. Its description, the `--mask` help and the docs now say what is masked (long digit runs, card numbers and email addresses) and that names are not.
+- **Split out of the [quarter](https://github.com/quarterso/quarter) monorepo** into its own repository,
+  with history. Quarter Proofs is the payout, gross-to-net and webhooks checks (`python/quarter/proofs.py`,
+  the `nickel` jobs, and `money.py` / `bizdays.py`). No behaviour change in the split.
+- **`quarter proofs gross-to-net RECON.csv [PAYOUTS.csv] [BANK.csv]`** proves a payout gross to net: it reads a
+  processor's itemized payout reconciliation report and, per payout, sorts its rows into charges, refunds, disputes,
+  fees and other, adds them up, and answers whether they tie to the Payouts report's amount (`ties`, `off` with the
+  rows' lines named, or `not proved` when there are no rows). Rows whose payout the report does not hold are listed
+  apart, never dropped. Amounts stay in minor units with the currency's own exponent; a negative payout is a debit;
+  no customer name, email or description reaches an output. Writes `answers.csv`, `answers.json` and a hash-chained
+  `receipts.jsonl`. Also a Quarter Flows step (`use = "gross_to_net"`) with a `payout_off` check. Exit 0, 1 or 2.
+- **`quarter proofs webhooks EVENTS LOG`** checks the processed-event log against the processor's event export:
+  one answer per event (`processed`, `pending`, `missed`, `at_risk`, `duplicate`, `out_of_order`, `unknown`,
+  `not_proved`), each citing the lines it rests on, with hash-chained receipts. It reads both files through
+  `quarter-ingest` (reader kinds `stripe-events` and `events-log`), never over the network, and never writes an
+  event's payload. Exit 0 when every event is processed or pending, 1 when any needs a look, 2 on a bad input or a
+  `--as-of` before the files end.
 
-## 0.3.1 (2026-12-04)
+## Before the split
 
-A default Stripe Payouts report with a reversal now reads. In short, for sharing:
-
-- **A Stripe Payouts report with a reversal reads.** 0.2.0 and 0.3.0 refused it, so `quarter proofs payouts` stopped with exit 2 on such a file. Update if you read Stripe Payouts reports.
-- **What Quarter Ingest reads today:** 38 of the 83 public BAI2, camt.053, bank CSV and Stripe sample files we test against (133 of all 332). Each of the other 45 is refused with its reason, 42 of them naming the line.
-
-### All changes
-
-- **A Stripe Payouts report with a reversal now reads. 0.2.0 and 0.3.0 refused it**, so `quarter proofs payouts` stopped with exit 2 on such a file. Stripe's itemized Payouts report leaves `balance_transaction_id` out by default, so a payout and its reversal share the payout id, and the file was refused as a repeat. Rows are now told apart by the payout id and the reporting category. The reversal is a transfer record citing its payout, with the id `<payout id>:payout_reversal`, and Quarter Proofs answers failed for that payout, since the reversal brought the money back. A second payout row or a second reversal for one payout is still refused.
-
-## 0.3.0 (2026-12-04)
-
-Quarter Ingest gives the same ids on every run and keeps the balances. In short, for sharing:
-
-- **Stable bank-file ids**: read a bank file twice and each line keeps its id. The key behind the ids sits in a file only you can read.
-- **Balances beside the records**: each account's closing balance, and each bank CSV line's running balance.
-- **A bank CSV's reference** is now the record's bank reference.
-- **Read a bank CSV by the columns you name**: `--date`, `--amount`, `--balance` and six more.
-- **38 of the public sample files we test against now read**, up from 25. A books ledger is refused as a bank CSV.
-
-### All changes
-
-- **Bank-file record ids are now stable across runs, by default.** A bank file's account fingerprints are made with a key file, `$XDG_CONFIG_HOME/quarter/ingest.key` or `~/.config/quarter/ingest.key`, made the first time a bank file is read: 32 random bytes, in a folder and a file only you can read. While the key stays the same, the same line keeps its id, so a store keyed by id does not duplicate a file read twice. Losing or replacing the key changes every bank-file id from then on; outputs made before stay valid. `--key-file FILE` uses another key; `--ephemeral-key` keeps the old behaviour, a fresh key for each run and nothing on disk. A key file others can read, or one inside a git work tree with no ignore rule covering it, is refused. Reading any other kind of file needs no key.
-- **`quarter-ingest read` gives more beside each record**, outside the record shape, so the contract and its schema hash are unchanged: with `--schema-version`, the head line lists each account a bank file holds with its closing balance (`"statements"`), and a bank CSV line with a balance column carries its running balance (`"balance_minor"`). A bank CSV's reference column (transaction id, bank reference) is now the record's bank reference, so the record changes for such files. New options read a bank CSV by the columns you name: `--date`, `--description`, `--amount`, `--credit`, `--debit`, `--balance`, `--id`, `--currency-column` and `--currency`.
-- **Quarter Ingest reads 13 more of the public sample files we test against** (38, up from 25): a BAI2 account record whose summary fields are blank; a camt.053 batch entry whose transactions do not sum to it (kept as one record that cites each transaction, where before it was refused); and a bank CSV whose dates are not year-month-day, when the whole date column decides the format: every way of reading it must give the same days, and each line then names the format beside its record (`"date_format": "%m/%d/%Y (deduced from the column)"`). `read --date-format` sets the format and always wins. A BAI2 file that names no currency in its group or account record reads as USD, the format's default, and each such line says so beside its record (`"currency": "USD (BAI2 default: no currency in 02 or 03)"`). A file whose balances or totals do not add up is refused naming the difference, since it may be incomplete or a sample. A books report (a QuickBooks or Xero general ledger or journal) is refused as a bank CSV, naming `--as books`, so its lines never read as bank lines. A Payouts report's expected arrival written as a time with a UTC offset keeps the date it states.
-
-## 0.2.0 (2026-12-04)
-
-The product names, one `quarter` command, and the first built release. In short, for sharing:
-
-- **Quarter Proofs** answers whether every payout reached the bank: `quarter proofs payouts PAYOUTS BANK`, each answer citing the lines in both files.
-- **Quarter Flows** runs money pipelines from one file: read each source once, match payouts to the bank, run checks, write rows that name their file lines.
-- **Quarter Ingest** (was Quarter Files) reads bank and payment exports as before; the binary is now `quarter-ingest`.
-- **Quarter Guard** (was Cent) is the six money skills for AI coders. **Quarter Receipts** is unchanged.
-- **One download per system**: an archive with `quarter.pyz`, `quarter-ingest` and `quarter-receipt`, checked against SHA256SUMS, with build attestations.
-
-### All changes
-
-- **Renamed before any announcement**, with one `quarter` command: Quarter Ingest (was Quarter Files), Quarter Guard (the money skills, was Cent), Quarter Flows (pipelines), Quarter Proofs (payout checks), Quarter Receipts. No aliases: nobody used the old names yet.
-- **Quarter Proofs**: `quarter proofs payouts PAYOUTS BANK` answers, for every payout, whether it reached the bank (landed, late, short, over, missing, failed or not proved yet), citing the lines in both files, with hash-chained receipts. Exit 0, 1 or 2.
-- **Quarter Flows v0**: `quarter flows run pipeline.toml` reads each source once through Quarter Ingest, matches processor payouts to the bank (the Quarter Proofs match, open under D664), runs checks that fail with their rows, and writes CSV, JSON lines or SQLite, every row naming the file lines it came from. Reruns write the same bytes. Each run keeps a record whose receipt names the run before it (hash-chained, not signed yet). Python 3.11 or newer, standard library only.
-- **The command is `quarter-ingest`** (it was `quarter-files`): the binary, its messages and its MCP server name. The crate keeps its internal name, and the record contract keeps its name, `quarter-files-read/1`. In the Claude Code plugin the settings are `ingest_root` and `ingest_bin` (they were `files_root` and `files_bin`), so set them again after updating.
-- **Payout status and expected arrival**: a payout read from a processor's Payouts report carries `payout_status` (the processor's own word: paid, failed, canceled, in_transit or pending; an unknown word is left out) and `expected_arrival` (a date, YYYY-MM-DD), each only when the file has that column. Quarter Proofs uses both: a failed payout answers failed, and the arrival window starts on the expected arrival. The schema's SHA-256 in the record contract changes; the contract's name does not.
-- **Quarter Ingest**: `read --format jsonl --schema-version` prints the record contract first (`quarter-files-read/1`, the schema version and its SHA-256), so programs that read through the tool refuse a record shape they do not know.
-
-## 0.1.0 (2026-12)
-
-The first public release. In short, for sharing:
-
-- **Quarter Files** reads bank and payment exports (OFX, QFX, BAI2, camt.053, NACHA, bank CSV, Stripe, PayPal, Shopify, Adyen, Amazon) into one record shape, every record citing its line. `clean` turns a file into a typed CSV with a report.
-- **Cent** is six skills that teach AI coders to handle money correctly, for Claude Code, Cursor, AGENTS.md tools and any chat.
-- **Quarter Receipts** signs a result and the records it rests on with Ed25519, and anyone can check it offline in Rust or Python.
-- **The Pulley exit check** lists which exports you still need before your equity platform closes.
-
-### schema
-
-- The record: `Record`, `Body` and their parts, with one canonical JSON spelling and a SHA-256 version hash.
-- `json_schema()`: the JSON Schema (draft 2020-12) for a record.
-- `mask`, `cards`, `luhn`: masking of long digit runs and of card numbers written in groups.
-- `iso`, `parse_time`, `parse_utc`: fixed-width UTC time text and a reader for a subset of ISO 8601.
-- `State`, `Coverage`: how fresh and how complete a read of a source is.
-- `FDX_TRANSACTION`, `FDX_STATUS`: field names for FDX API v6 transactions.
-- `read_private`: read a file that only its owner can read.
-- `Reference`, `ReferenceKind`, `MAX_REFERENCES`: up to 4 references a source gives a record (bank, customer, end-to-end, check), as ids.
-
-### receipt
-
-- `Statement`, `Receipt`, `Signer`: Ed25519 receipts over a result hash and the hashes of the records it cites.
-- `Receipt::verify`: offline verification, with an optional pinned key and an optional log.
-- `Log`: an append-only daily log with RFC 9162 inclusion proofs and a signed head.
-- `quarter-receipt`: a command line program with `keygen`, `issue` and `verify`.
-- Test vectors under `crates/receipt/vectors`.
-
-### quarter-files
-
-- `check`, `read`, `clean` and `mcp`. `clean` writes a typed CSV, JSON lines and a report, guards formula cells and refuses an existing folder.
-
-### Repository
-
-- A second verifier in Python under `verifiers/python`, checked against the Rust crate by the test run.
-- The Quarter plugin (`plugins/quarter`): the quarter-files MCP server and the six Cent skills, with exports for other clients.
-- The Pulley exit check (`verify/pulley_exit.py`).
-- Known limits: Linux and macOS only. No independent security review has been done.
+Quarter Proofs lived in the `quarter` monorepo before this repository. Its earlier history, including the first
+`quarter proofs payouts` release, is in the monorepo changelog:
+[quarterso/quarter `CHANGELOG.md`](https://github.com/quarterso/quarter/blob/main/CHANGELOG.md).

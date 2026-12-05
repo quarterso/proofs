@@ -1,0 +1,11 @@
+{
+  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test (see README 'Not done yet') downloads this release, checks its SHA-256 and attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here.",
+  "tool": "ingest",
+  "repo": "quarterso/ingest",
+  "version": "v0.3.2",
+  "contract": "quarter-files-read/1",
+  "schema_sha256": "PENDING: capture from `quarter-ingest read --schema-version` of the pinned release binary; not available in this build (no binary fetched).",
+  "archives": {
+    "_comment": "Per-target archive SHA-256 to be filled from the pinned release's SHA256SUMS when the contract test is wired."
+  }
+}

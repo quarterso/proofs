@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only. This workflow uses no secrets beyond a cross-repo read token for the vendor check and never writes to
+# the repository. Write scopes live only in release.yml, on the release job.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # The self-contained Quarter Proofs tests, on the oldest and newest Python this tool supports. The CLI-integration
+    # and real-reader tests (test_proofs_cli, test_proofs_webhooks, test_gross_to_net_spec, test_real_reader) need the
+    # quarter monorepo CLI and/or QUARTER_INGEST_BIN; see the README "Not done yet". Linux-only while the repo is private.
+    name: tests (python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: proofs tests (self-contained)
+        working-directory: python
+        run: |
+          for t in test_money_and_days test_nickel_payouts test_proofs_csv_guard; do
+            python3 -I -W error::ResourceWarning -m unittest discover -s tests -p "$t.py"
+          done
+      - name: release rules
+        run: python3 -I scripts/release-check.py
+
+  lint:
+    # ruff, pinned by version and hash, so every run checks the same (split addendum item 2).
+    name: python lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: 'python -m pip install --require-hashes --only-binary :all: --no-deps -r python/requirements-lint.txt'
+      - run: ruff check python/
+      - run: ruff format --check python/
+
+  vendor:
+    # The vendored modules (python/quarter/files.py, python/quarter/pipeline/) must match their pins in vendor.lock
+    # (R2 spec section 4). While the source repos are private this needs a read token for them; set VENDOR_READ_TOKEN.
+    # Once quarterso/ingest and quarterso/flows are public, the default token is enough.
+    name: vendor copy-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python3 scripts/vendor.py --check
+        env:
+          GITHUB_TOKEN: ${{ secrets.VENDOR_READ_TOKEN || github.token }}
+
+  secrets:
+    # gitleaks over the whole history, from the official release checked against its published SHA-256.
+    name: secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git . --no-banner --redact
