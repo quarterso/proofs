@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 from quarter import files
+from quarter.nickel import books_bank as books_job
 from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import payouts as nickel
 from quarter.nickel import recurring as recurring_job
@@ -74,7 +75,7 @@ def _read(path: Path, kind: str | None) -> tuple[list, str]:
         raise Refused(f"{path.name}: {e}") from None
 
 
-def _run(path: Path, kind: str) -> tuple[list[dict], str]:
+def _run(path: Path, kind: str | None) -> tuple[list[dict], str]:
     """The reader's raw records for one file (as the readers print them), and the file's hash."""
     try:
         data = path.read_bytes()
@@ -396,6 +397,62 @@ def spend(args: list[str]) -> int:
     return 1 if result["unmatched_lines"] else 0
 
 
+def books_bank(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs books-bank",
+        description="Do the books agree with the bank? The bank account in your ledger, line by line, against the bank.",
+    )
+    parser.add_argument("books", help="a general ledger export (CSV) that Quarter Ingest reads as books")
+    parser.add_argument("bank", nargs="+", help="one or more statements of that account (CSV, OFX, BAI2 or camt.053)")
+    parser.add_argument("--account", help="the bank account's name in your books, as the ledger writes it")
+    parser.add_argument("--days", type=int, default=3, help="business days a line may take to clear (default 3)")
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: books-bank next to the books)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    if a.days < 0:
+        print(f"quarter: --days {a.days}: give zero or more business days", file=sys.stderr)
+        return 2
+    try:
+        items, books_sha = _run(Path(a.books), None)
+        if not items or any(i.get("kind") != "books" for i in items):
+            raise Refused(
+                f"{Path(a.books).name}: not a general ledger export; give the ledger your books software writes"
+            )
+        names = books_job.accounts(items)
+        known = [n for n, _ in names]
+        if a.account not in known:
+            listed = ", ".join(f"{n!r} ({c} lines)" for n, c in names)
+            ask = "name the bank account with --account" if not a.account else f"no account {a.account!r} in the books"
+            raise Refused(f"{Path(a.books).name}: {ask}; the ledger has {listed}")
+        records: list = []
+        shas: list[str] = [books_sha]
+        for name in a.bank:
+            got, sha = _read(Path(name), None)
+            records += [r for r in got if r.side == "bank"]
+            shas.append(sha)
+        folder = _folder(Path(a.books), a.out, "books-bank")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    result = books_job.check(items, records, a.account, days=a.days, inputs={"files_sha256": shas})
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [books_job.csv_row(x) for x in result["answers"]], books_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(books_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every line and what it matched)")
+    return 1 if result["counts"]["books_only"] or result["counts"]["bank_only"] else 0
+
+
 def main(args: list[str]) -> int:
     """Quarter Proofs: one job per subcommand."""
     jobs = {
@@ -404,6 +461,7 @@ def main(args: list[str]) -> int:
         "webhooks": webhooks_job,
         "recurring": recurring,
         "spend": spend,
+        "books-bank": books_bank,
     }
     if not args or args[0] not in jobs:
         print(
@@ -411,7 +469,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs gross-to-net RECON.csv [PAYOUTS.csv] [BANK.csv] [--out DIR]\n"
             "       quarter proofs webhooks EVENTS LOG [--as-of TIME] [--out DIR]\n"
             "       quarter proofs recurring FILE... [--out DIR] [--fees FILE] [--json]\n"
-            "       quarter proofs spend FILE... [--rules FILE] [--month YYYY-MM] [--out DIR] [--json]",
+            "       quarter proofs spend FILE... [--rules FILE] [--month YYYY-MM] [--out DIR] [--json]\n"
+            "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2

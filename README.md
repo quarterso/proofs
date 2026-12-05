@@ -42,6 +42,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **One or more bank or card statements** for `proofs recurring` (a bank CSV, OFX, BAI2 or camt.053). Download each
   statement from your bank; overlapping downloads are fine, the same line is counted once.
 - **The same statements and a rules file you own** for `proofs spend` (see [`examples/spend/rules.toml`](examples/spend/rules.toml)).
+- **A general ledger export from your books and the bank's statements of that account** for `proofs books-bank`.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
@@ -49,6 +50,7 @@ python3 -I python/bin/quarter-proofs gross-to-net RECON.csv [PAYOUTS.csv] [BANK.
 python3 -I python/bin/quarter-proofs webhooks EVENTS LOG [--as-of TIME] --out DIR
 python3 -I python/bin/quarter-proofs recurring FILE... [--out DIR] [--fees FILE] [--json]
 python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month YYYY-MM] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -71,6 +73,14 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   on, its share of the month, and the same category the month before. A line no rule matches is `unmatched` and listed,
   never guessed; there is no model and no built-in category list. Money in is totalled apart. Exit 1 when any line is
   unmatched, so you can add a rule.
+- **books-bank**: `matched`, `books_only`, `bank_only`. Do the books agree with the bank? Each line of the account you
+  name with `--account` (left out, the refusal lists every account in the ledger) is matched one to one with a bank
+  line of the same signed amount, within `--days` business days (default 3). Unmatched lines on either side are listed,
+  never guessed; a books line cites its ledger entry id, because the ledger export has no line numbers. Exit 1 when the
+  books and the bank differ. It compares a bank account (an asset: a deposit is positive, a check negative, in the
+  ledger and at the bank alike). A credit card account is not supported yet: QuickBooks Online signs its lines by
+  balance change (a charge is positive) while Xero signs debits positive, so the summary says when lines would match
+  only with the sign reversed instead of flipping them.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace. `payouts` also refuses a

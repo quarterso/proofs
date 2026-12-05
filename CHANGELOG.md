@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N]`**: do the books agree with the bank? The
+  bank account's lines in a general ledger export (read by Quarter Ingest as books) against that account's statements,
+  one to one by signed amount within N business days (default 3). Answers are `matched`, `books_only` (a deposit that
+  never arrived, a check that never cleared, or one booked at another amount) and `bank_only` (a fee or charge nobody
+  booked), each citing the ledger entry and the bank line. Without `--account` the refusal lists every account in the
+  ledger. Example in `examples/books-bank/` (made-up ledger and statement).
+
 ## 0.3.6 (2026-12-05)
 
 - The default `fees.toml` now loads from inside a zipapp. `quarter-watch.pyz` vendors the recurring check, and its
