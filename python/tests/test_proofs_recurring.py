@@ -171,6 +171,56 @@ class Amounts(unittest.TestCase):
         self.assertEqual((a["payee"], a["cadence"]), ("CONED", "monthly"))
 
 
+class Direction(unittest.TestCase):
+    """Every answer says which way the money went: in for a positive signed amount, out for the rest."""
+
+    def test_a_charge_is_out_and_pay_is_in(self):
+        r = recurring.check(
+            [
+                rec("STREAMFLIX", "2026-01-15", -999, 2),
+                rec("STREAMFLIX", "2026-02-14", -999, 3),
+                rec("STREAMFLIX", "2026-03-16", -999, 4),
+                rec("ACME PAYROLL", "2026-01-02", 312500, 5),
+                rec("ACME PAYROLL", "2026-01-16", 312500, 6),
+                rec("ACME PAYROLL", "2026-01-30", 312500, 7),
+            ]
+        )
+        got = {a["payee"]: (a["direction"], a["amount_minor"]) for a in of_kind(r, "recurring")}
+        self.assertEqual(got, {"STREAMFLIX": ("out", 999), "ACME PAYROLL": ("in", 312500)})
+
+    def test_a_refund_is_in_beside_its_charges(self):
+        r = recurring.check(
+            [
+                rec("CLOUDBOX", "2026-01-03", -299, 2),
+                rec("CLOUDBOX", "2026-02-03", -299, 3),
+                rec("CLOUDBOX", "2026-03-03", -299, 4),
+                rec("CLOUDBOX", "2026-03-06", 299, 5),
+            ]
+        )
+        self.assertEqual(one(r, "recurring")["direction"], "out")
+        self.assertEqual(one(r, "refund")["direction"], "in")
+
+    def test_fees_duplicates_and_rises_say_out(self):
+        r = recurring.check(
+            [
+                rec("", "2026-02-20", -3500, 2, desc="OVERDRAFT FEE"),
+                rec("RIDEHAIL", "2026-01-10", -2500, 3),
+                rec("RIDEHAIL", "2026-01-12", -2500, 4),
+                rec("TUNEWAVE", "2026-01-05", -1099, 5),
+                rec("TUNEWAVE", "2026-02-05", -1099, 6),
+                rec("TUNEWAVE", "2026-03-05", -1299, 7),
+            ]
+        )
+        for kind in ("fee", "duplicate", "price_rise"):
+            self.assertEqual(one(r, kind)["direction"], "out", kind)
+
+    def test_every_answer_has_a_direction_in_the_csv_columns(self):
+        self.assertIn("direction", recurring.COLUMNS)
+        r = recurring.check([rec("X", "2026-01-10", -100, 2), rec("X", "2026-01-11", -100, 3)])
+        self.assertTrue(r["answers"])
+        self.assertTrue(all(a["direction"] in ("in", "out") for a in r["answers"]))
+
+
 class Duplicate(unittest.TestCase):
     def test_same_payee_and_amount_within_three_days(self):
         r = recurring.check(

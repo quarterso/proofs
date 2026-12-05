@@ -6,6 +6,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **recurring**: every answer has a `direction`, `in` for a positive signed amount (pay, a refund) or `out` (a
+  charge, a fee), in answers.jsonl and as a new answers.csv column after `currency`. `amount_minor` stays the size.
+  Pay in and subscriptions out can now be told apart and totalled separately.
+
 ## 0.3.7 (2026-12-05)
 
 - **`quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]...`**: journal entries for your books from
