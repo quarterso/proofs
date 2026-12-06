@@ -23,6 +23,8 @@ SHA-256 and what it was read as, and every file the pack could not use. Standard
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from decimal import Decimal
 
@@ -222,6 +224,104 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
 
 def index_row(c: dict) -> dict:
     return {**{k: c[k] for k in COLUMNS}, "inputs": "; ".join(c["inputs"])}
+
+
+SEAL_FORMAT = "quarter-proofs-close-seal/1"
+
+
+def seal(pack: dict, sums: bytes) -> dict:
+    """What a signature over the pack should cover, small enough to sign: the verdict and the SHA-256 of SHA256SUMS,
+    which lists every other file of the pack by its own hash. The seal is the one file SHA256SUMS does not list,
+    since it is written after it and names it. Quarter Proofs signs nothing; Quarter Receipts signs this file."""
+    return {
+        "format": SEAL_FORMAT,
+        "month": pack["month"],
+        "ready": pack["ready"],
+        "counts": pack["counts"],
+        "files": len(sums.splitlines()),
+        "sha256sums": hashlib.sha256(sums).hexdigest(),
+        "inputs": sorted({f["sha256"] for f in pack["files"]}),
+    }
+
+
+OUTSIDE_SUMS = ("SHA256SUMS", "seal.json")  # the two files SHA256SUMS cannot list: itself, and the seal that names it
+
+
+def verify(files: dict, sums: bytes | None, sealed: dict | None) -> list:
+    """Every way a pack on disk no longer matches what was written, as plain sentences; empty when it is whole.
+
+    `files` is every file under the pack folder by its POSIX path, as bytes. A file changed, missing or added since
+    the pack was made is a problem; so is a seal that names another SHA256SUMS. A pack with no seal (made before
+    seals existed) is checked against SHA256SUMS alone, and that is said."""
+    if sums is None:
+        return ["no SHA256SUMS: this is not a close pack"]
+    problems, listed = [], {}
+    for n, raw in enumerate(sums.decode("utf-8", "replace").splitlines(), 1):
+        digest, sep, name = raw.partition("  ")
+        if not sep or not re.fullmatch(r"[0-9a-f]{64}", digest) or not name or name in listed:
+            problems.append(f"SHA256SUMS line {n} is not one hash and one new file name")
+            continue
+        if name in OUTSIDE_SUMS or name.startswith("/") or ".." in name.split("/"):
+            problems.append(f"SHA256SUMS line {n} names a path a pack never holds")
+            continue
+        listed[name] = digest
+    for name, digest in listed.items():
+        if name not in files:
+            problems.append(f"{name}: listed in SHA256SUMS and missing from the pack")
+        elif hashlib.sha256(files[name]).hexdigest() != digest:
+            problems.append(f"{name}: changed since the pack was made")
+    for name in sorted(set(files) - set(listed) - set(OUTSIDE_SUMS)):
+        problems.append(f"{name}: in the pack folder and not listed in SHA256SUMS")
+    if sealed is None:
+        problems.append("no seal.json: the pack was made before seals, or its seal was removed")
+    elif not isinstance(sealed, dict) or sealed.get("format") != SEAL_FORMAT:
+        problems.append("seal.json is not a close pack seal")
+    else:
+        if sealed.get("sha256sums") != hashlib.sha256(sums).hexdigest():
+            problems.append("seal.json names another SHA256SUMS than the one in the pack")
+        if sealed.get("files") != len(sums.splitlines()):
+            problems.append("seal.json counts another number of files than SHA256SUMS lists")
+        # The verdict lives in index.json, which SHA256SUMS covers. A seal that says otherwise has been edited.
+        try:
+            index = json.loads(files["index.json"])
+        except (KeyError, ValueError):
+            index = None
+        if not isinstance(index, dict):
+            pass  # said once, below, where the index is checked against itself
+        elif "index.json" not in listed:
+            problems.append("index.json is not listed in SHA256SUMS, so nothing holds the verdict in place")
+        elif any(sealed.get(k) != index.get(k) for k in ("month", "ready", "counts")):
+            problems.append("seal.json states another month, verdict or count than index.json")
+        elif sealed.get("inputs") != sorted({f["sha256"] for f in index.get("files", [])}):
+            problems.append("seal.json lists other input files than index.json")
+    problems += _index_problems(files)
+    return problems
+
+
+def _index_problems(files: dict) -> list:
+    """Where index.json disagrees with itself. The blocking checks are the code's own (BLOCKING), not the index's
+    flag: an index that marks tie-out as advisory, or leaves it out, cannot make a month ready."""
+    try:
+        index = json.loads(files["index.json"])
+    except (KeyError, ValueError):
+        return ["index.json is missing or unreadable"]
+    checks = index.get("checks") if isinstance(index, dict) else None
+    if not isinstance(checks, list) or not all(isinstance(c, dict) for c in checks):
+        return ["index.json holds no list of checks"]
+    states = [c.get("state") for c in checks]
+    problems = []
+    for name in BLOCKING:
+        rows = [c for c in checks if c.get("check") == name]
+        if len(rows) != 1:
+            problems.append(f"index.json holds the blocking check {name} {len(rows)} time(s), not once")
+        elif rows[0].get("blocking") is not True:
+            problems.append(f"index.json marks {name} as not blocking; it always blocks")
+    clear = all(any(c.get("check") == name and c.get("state") == "clear" for c in checks) for name in BLOCKING)
+    if index.get("ready") is not clear:
+        problems.append("index.json's verdict is not what its blocking checks add up to")
+    if index.get("counts") != {s: states.count(s) for s in STATES}:
+        problems.append("index.json's counts are not what its checks add up to")
+    return problems
 
 
 def summary(pack: dict) -> str:

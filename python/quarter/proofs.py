@@ -676,12 +676,58 @@ def close(args: list[str]) -> int:
         "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(folder).as_posix()}\n" for p in made),
         encoding="utf-8",
     )
+    # After it, the seal: the verdict and the hash of SHA256SUMS in one small file a signature can stand over.
+    sealed = close_job.seal(pack, (folder / "SHA256SUMS").read_bytes())
+    (folder / "seal.json").write_text(
+        json.dumps(sealed, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
+    )
     if a.json:
         print(json.dumps(pack, indent=1, sort_keys=True))
     else:
         print(close_job.summary(pack))
-        print(f"Pack: {folder} (index.csv, summary.txt, one folder per check that ran, SHA256SUMS)")
+        print(f"Pack: {folder} (index.csv, summary.txt, one folder per check that ran, SHA256SUMS, seal.json)")
     return 0 if pack["ready"] else 1
+
+
+def verify_pack(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs verify-pack",
+        description=(
+            "Is this close pack what was written? Every file against SHA256SUMS, SHA256SUMS against the seal, and "
+            "the index against itself. This proves the pack agrees with itself; only a receipt proves who made it."
+        ),
+    )
+    parser.add_argument("pack", help="a folder `quarter proofs close` wrote")
+    parser.add_argument("--json", action="store_true", help="print the result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    folder = Path(a.pack)
+    if not folder.is_dir():
+        print(f"quarter: {folder}: not a folder", file=sys.stderr)
+        return 2
+    found = {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+    sealed = None
+    if "seal.json" in found:
+        try:
+            sealed = json.loads(found["seal.json"])
+        except ValueError:
+            sealed = {}
+    problems = close_job.verify(found, found.get("SHA256SUMS"), sealed)
+    result = {"pack": folder.name, "whole": not problems, "files": len(found), "problems": problems}
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=True))
+    elif problems:
+        print(f"{folder.name}: NOT the pack that was written. {len(problems)} problem(s):")
+        for line in problems:
+            print(f"- {line}")
+    else:
+        print(
+            f"{folder.name}: whole. Every file matches SHA256SUMS and the seal names it. A signature over seal.json "
+            "covers the pack; this command checks no signature."
+        )
+    return 1 if problems else 0
 
 
 def ap(args: list[str]) -> int:
@@ -1302,6 +1348,7 @@ def main(args: list[str]) -> int:
         "feed": feed,
         "tie-out": tie_out,
         "close": close,
+        "verify-pack": verify_pack,
         "ap": ap,
         "journal": journal,
         "flux": flux,
@@ -1321,6 +1368,7 @@ def main(args: list[str]) -> int:
             "       quarter proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N] [--out DIR] [--json]\n"
             "       quarter proofs tie-out BOOKS... --trial-balance TB [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs close FOLDER --month YYYY-MM [--account NAME] [--out DIR] [--json]\n"
+            "       quarter proofs verify-pack PACK [--json]\n"
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
             "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"
