@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.13 (2026-12-06)
+
 - **`quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end]`**:
   does the payroll register tie to the ledger? Gross pay, employee withholding, employer taxes and net pay are each
   one answer, tied to the lines on their own side of the account the map names. Lines on the other side are shown
