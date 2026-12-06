@@ -12,6 +12,10 @@ while the version is below 1.0.0 a minor version may change the public interface
   say the books agree while any exist (exit 1), and `close` counts the ones in the month as to review, so the month
   is not ready. A ledger line with no date in the bank account no longer stops `books-bank` with an error: it is
   kept, counted as not checked, and never matched by guess.
+- **Fixed: a payout the bank converted is no longer called landed.** When a bank credit cites a payout but is in
+  another currency, its amount cannot be compared. `payouts` answered `landed` (and `late`, with no word about the
+  currency, when it posted late). It now answers `not_proved`, with the credit, how late it was, and why the amount
+  is not compared. A credit of any size used to read the same.
 
 ## 0.3.14 (2026-12-06)
 
