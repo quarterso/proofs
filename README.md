@@ -107,16 +107,15 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   A journal that was never posted to the ledger shows this way. Give `--opening` when the ledger does not start at
   zero. Exit 1 unless every account ties.
 - **close**: `clear`, `review`, `not_run`. Is the month ready to close? Give it one folder holding the month's
-  exports (general ledger, trial balance, bank statements) and it runs every check that applies: tie-out, books-bank,
-  feed, flux and anomalies. The pack it writes holds `index.csv` and `index.json` (each check's state, how many answers
+  exports (general ledger, trial balance, bank statements, a processor's payouts and reconciliation reports) and it
+  runs every check that applies: tie-out, books-bank, feed, flux, anomalies, payouts and gross-to-net. The pack it writes holds `index.csv` and `index.json` (each check's state, how many answers
   to review, its headline, its inputs), `summary.txt`, one folder per check that ran with that job's own answers, a
   log of every file by SHA-256 and what it was read as, and `SHA256SUMS` over the pack. A check whose input is missing,
   or whose job refuses the file, is `not_run` with the reason; it is never shown as clear. Two trial balances are read
   as the opening and the closing one. Files no check uses are listed, not ignored. Nothing is recomputed: every number
   is the job's own. Tie-out, books-bank and feed are blocking: the month is ready, and the
-  exit code 0, only when all three ran and are clear. Flux and anomalies are advisory: they never block, their counts
-  are always shown, and a ready month reads "Ready to close, N advisory item(s) to look at". Processor reports are not
-  part of the pack yet.
+  exit code 0, only when all three ran and are clear. Flux, anomalies, payouts and gross-to-net are advisory: they never block, their counts
+  are always shown, and a ready month reads "Ready to close, N advisory item(s) to look at".
 - **ap**: `bank_changed`, `duplicate`, `paid`. Did we pay a vendor twice, or pay into a new bank account? Every bill
   payment in the files gets one answer. `bank_changed` is a vendor paid into an account it was never paid into before,
   after earlier payments elsewhere (compared by Quarter Ingest's account fingerprint, never the number); confirm it

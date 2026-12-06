@@ -19,10 +19,11 @@ for n in one two; do
 done
 diff -r "$work/one" "$work/two"
 out="$work/one"
-head -1 "$work/one.txt" | grep -q '^Close pack for 2026-11: 0 check(s) clear, 4 to review, 1 not run\. Not ready to close: a blocking check is not clear\.$'
+head -1 "$work/one.txt" | grep -q '^Close pack for 2026-11: 0 check(s) clear, 4 to review, 3 not run\. Not ready to close: a blocking check is not clear\.$'
 grep -q '^tie-out,True,review,5,' "$out/index.csv"
 grep -q '^feed,True,review,3,' "$out/index.csv"
 grep -q '^flux,False,not_run,,,"the books have no lines in 2026-10' "$out/index.csv"
+grep -q '^payouts,False,not_run,,,no processor payouts report in the folder,' "$out/index.csv"
 grep -q '^- not used: notes.txt: ' "$out/summary.txt"
 test -f "$out/tie-out/answers.csv" && test ! -e "$out/flux"
 (cd "$out" && shasum -a 256 -c SHA256SUMS > /dev/null)

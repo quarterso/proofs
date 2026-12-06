@@ -4,7 +4,10 @@
 import contextlib
 import io
 import json
+import os
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -48,11 +51,12 @@ def states(p):
 class Pack(unittest.TestCase):
     def test_a_clean_month_is_ready_and_every_check_is_clear(self):
         p = pack(f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", BANK))
-        self.assertEqual(states(p), dict.fromkeys(close.CHECKS, "clear"))
+        self.assertEqual({k: states(p)[k] for k in close.LEDGER_CHECKS}, dict.fromkeys(close.LEDGER_CHECKS, "clear"))
+        self.assertEqual((states(p)["payouts"], states(p)["gross-to-net"]), ("not_run", "not_run"))
         self.assertTrue(p["ready"])
-        self.assertIn(" Ready to close.", close.summary(p))
-        self.assertEqual([c["blocking"] for c in p["checks"]], [True, True, True, False, False])
-        self.assertEqual([c["to_review"] for c in p["checks"]], [0, 0, 0, 0, 0])
+        self.assertIn(" Ready to close, 2 advisory check(s) not run.", close.summary(p))
+        self.assertEqual([c["blocking"] for c in p["checks"]], [True, True, True, False, False, False, False])
+        self.assertEqual([c["to_review"] for c in p["checks"]], [0, 0, 0, 0, 0, None, None])
 
     def test_a_check_with_a_missing_input_is_not_run_and_the_month_is_not_ready(self):
         cases = (
@@ -82,7 +86,7 @@ class Pack(unittest.TestCase):
         self.assertTrue(p["ready"])
         self.assertGreaterEqual(p["advisory_to_review"], 1)
         head = close.summary(p).split("\n")[0]
-        self.assertIn(f"Ready to close, {p['advisory_to_review']} advisory item(s) to look at.", head)
+        self.assertIn(f"Ready to close, {p['advisory_to_review']} advisory item(s) to look at and 2 advisory", head)
         self.assertNotIn("Ready to close.", head)
 
     def test_an_advisory_check_not_run_is_listed_with_its_reason_and_does_not_block(self):
@@ -90,9 +94,9 @@ class Pack(unittest.TestCase):
         balance = [tb("Checking", 51200, 6), tb("Sales", -51200, 7)]
         p = pack(f("gl.csv", only_november), f("tb.csv", balance), f("bank.csv", BANK[1:]))
         self.assertTrue(p["ready"])
-        self.assertEqual(p["advisory_not_run"], 1)
+        self.assertEqual(p["advisory_not_run"], 3)
         text = close.summary(p)
-        self.assertIn("Ready to close, 1 advisory check(s) not run.", text)
+        self.assertIn("Ready to close, 3 advisory check(s) not run.", text)
         self.assertIn("- flux (advisory): not run: ", text)
 
     def test_a_blocking_check_not_run_is_never_ready_whatever_the_advisory_checks_say(self):
@@ -105,7 +109,10 @@ class Pack(unittest.TestCase):
     def test_no_ledger_means_nothing_runs(self):
         p = pack(f("tb.csv", BALANCE), f("bank.csv", BANK))
         self.assertEqual(set(states(p).values()), {"not_run"})
-        self.assertEqual({c["reason"] for c in p["checks"]}, {"no general ledger export in the folder"})
+        self.assertEqual(
+            {c["reason"] for c in p["checks"] if c["check"] in close.LEDGER_CHECKS},
+            {"no general ledger export in the folder"},
+        )
 
     def test_the_bank_checks_need_the_account_named_and_known(self):
         both = (f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", BANK))
@@ -176,6 +183,90 @@ class Pack(unittest.TestCase):
         given = [f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", BANK)]
         dump = lambda p: json.dumps(p, sort_keys=True, default=str)
         self.assertEqual(dump(pack(*given)), dump(pack(*given[::-1])))
+
+
+def payout(pid, line, file="payouts.csv"):
+    return {
+        "file": file,
+        "kind": "stripe",
+        "line": line,
+        "record": {
+            "type": "payout",
+            "external_id": pid,
+            "occurred_at": "2026-11-03",
+            "amount_minor": 51200,
+            "currency": "USD",
+        },
+    }
+
+
+class Processor(unittest.TestCase):
+    def test_the_processor_checks_are_advisory_and_say_why_they_did_not_run(self):
+        base = (f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", BANK))
+        cases = (
+            (
+                base,
+                "no processor payouts report in the folder",
+                "no itemized payout reconciliation report in the folder",
+            ),
+            (
+                (f("gl.csv", LEDGER), f("payouts.csv", [payout("po_1Example", 2)])),
+                "no bank statement in the folder",
+                None,
+            ),
+            (
+                (*base, f("payouts.csv", [payout("ch_1NotAPayout", 2)])),
+                "a payouts report holds a row whose id is not a payout id (po_...)",
+                None,
+            ),
+        )
+        for given, payouts_reason, gtn_reason in cases:
+            p = pack(*given)
+            rows = {c["check"]: c for c in p["checks"]}
+            self.assertEqual(
+                (rows["payouts"]["state"], rows["payouts"]["reason"], rows["payouts"]["blocking"]),
+                ("not_run", payouts_reason, False),
+            )
+            self.assertEqual(rows["gross-to-net"]["state"], "not_run")
+            if gtn_reason:
+                self.assertEqual(rows["gross-to-net"]["reason"], gtn_reason)
+            self.assertIn(f"- payouts (advisory): not run: {payouts_reason}", close.summary(p))
+        self.assertTrue(pack(*base)["ready"])
+
+    def test_a_payouts_report_is_logged_by_its_role(self):
+        p = pack(f("gl.csv", LEDGER), f("payouts.csv", [payout("po_1Example", 2)]))
+        self.assertEqual({x["file"]: x["role"] for x in p["files"]}, {"gl.csv": "ledger", "payouts.csv": "payouts"})
+
+
+@unittest.skipUnless(os.environ.get("QUARTER_INGEST_BIN"), "set QUARTER_INGEST_BIN to run the real reader")
+class RealFiles(unittest.TestCase):
+    def test_payouts_and_gross_to_net_run_on_real_exports_and_never_block(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as tmp:
+            month = Path(tmp) / "month"
+            month.mkdir()
+            for src in (root / "examples/proofs/exports").iterdir():
+                shutil.copy(src, month / src.name)
+            shutil.copy(root / "fixtures/processor/gross-to-net/payout-reconciliation.csv", month / "recon.csv")
+            packs = []
+            for n in ("one", "two"):
+                out = Path(tmp) / n
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = proofs.main(["close", str(month), "--month", "2026-11", "--out", str(out)])
+                self.assertEqual(code, 1)
+                packs.append(
+                    {p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*")) if p.is_file()}
+                )
+            self.assertEqual(packs[0], packs[1])
+            index = json.loads(packs[0]["index.json"])
+            rows = {c["check"]: c for c in index["checks"]}
+            self.assertEqual((rows["payouts"]["state"], rows["payouts"]["to_review"]), ("review", 2))
+            self.assertEqual(rows["gross-to-net"]["state"], "review")
+            self.assertEqual(rows["tie-out"]["reason"], "no general ledger export in the folder")
+            self.assertIn("payouts/answers.csv", packs[0])
+            self.assertIn("gross-to-net/receipts.jsonl", packs[0])
+            roles = {x["file"]: x["role"] for x in index["files"]}
+            self.assertEqual(roles, {"bank.csv": "bank", "payouts.csv": "payouts", "recon.csv": "recon"})
 
 
 class Command(unittest.TestCase):

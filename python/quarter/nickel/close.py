@@ -8,29 +8,43 @@ The pack runs the checks Quarter Proofs already has, on the files it finds, and 
   feed        feed gaps and entries posted twice in that account (the same inputs).
   flux        each account this month against the month before (needs ledger lines in both months).
   anomalies   the month's ledger entries a reviewer would ask about (needs ledger lines in the month).
+  payouts     did every processor payout reach the bank (needs a payouts report and a bank statement).
+  gross-to-net  does each payout equal the itemized rows that make it up (needs the reconciliation report).
 
 Each check ends in one of three states. `clear`: it ran and found nothing to look at. `review`: it ran and has
 answers to look at; its count is in the index and its answers are in its own folder. `not_run`: an input is missing
 or the job refused it, with the reason. A check that did not run is never shown as clear.
 
-Tie-out, books-bank and feed are blocking: the month is ready only when all three ran and are clear. Flux and
-anomalies are advisory: they inform a reviewer and never block, but their answers are counted and always shown, so a
+Tie-out, books-bank and feed are blocking: the month is ready only when all three ran and are clear. Flux,
+anomalies, payouts and gross-to-net are advisory: they inform a reviewer and never block, but their answers are counted and always shown, so a
 ready month with advisory answers says how many there are to look at. Nothing is recomputed here: each number is the job's own. The log names every file by its
 SHA-256 and what it was read as, and every file the pack could not use. Standard library only, Python 3.9 or later.
 """
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 
-from quarter.nickel import anomalies, books_bank, feed, flux, tie_out
+from quarter.nickel import anomalies, books_bank, feed, flux, gross_to_net, payouts, tie_out
 
 FORMAT = "quarter-proofs-close/1"
-CHECKS = ("tie-out", "books-bank", "feed", "flux", "anomalies")
+CHECKS = ("tie-out", "books-bank", "feed", "flux", "anomalies", "payouts", "gross-to-net")
+LEDGER_CHECKS = CHECKS[:5]
+PAYOUT_LOOK = ("late", "short", "over", "missing", "not_proved", "failed")
+_PAYOUT_ID = re.compile(r"^po_[A-Za-z0-9]+$")
 STATES = ("clear", "review", "not_run")
 BLOCKING = ("tie-out", "books-bank", "feed")
 COLUMNS = ("check", "blocking", "state", "to_review", "headline", "reason", "inputs", "answers")
-MODULES = {"tie-out": tie_out, "books-bank": books_bank, "feed": feed, "flux": flux, "anomalies": anomalies}
+MODULES = {
+    "tie-out": tie_out,
+    "books-bank": books_bank,
+    "feed": feed,
+    "flux": flux,
+    "anomalies": anomalies,
+    "payouts": payouts,
+    "gross-to-net": gross_to_net,
+}
 
 
 def _types(items: list) -> set:
@@ -39,7 +53,7 @@ def _types(items: list) -> set:
 
 def sort(files: list) -> dict:
     """Each file by what it holds: (name, sha256, items or None, why). One role per file, or it is set aside."""
-    out: dict = {"ledger": [], "trial_balance": [], "bank": [], "unused": []}
+    out: dict = {"ledger": [], "trial_balance": [], "bank": [], "payouts": [], "recon": [], "unused": []}
     for name, sha, items, why in sorted(files, key=lambda f: f[0]):
         entry = {"file": name, "sha256": sha, "records": len(items or []), "items": items or []}
         types, kinds = _types(items or []), {i.get("kind") for i in items or []}
@@ -51,6 +65,10 @@ def sort(files: list) -> dict:
             out["trial_balance"].append({**entry, "role": "trial_balance"})
         elif items and kinds <= {"bank-file", "csv"} and "bill_payment" not in types:
             out["bank"].append({**entry, "role": "bank"})
+        elif kinds == {"stripe"} and types == {"payout"}:
+            out["payouts"].append({**entry, "role": "payouts"})
+        elif kinds == {"stripe"} and "payout" in types:
+            out["recon"].append({**entry, "role": "recon"})
         else:
             out["unused"].append(
                 {**entry, "role": "unused", "why": "no check in the close pack uses this kind of file yet"}
@@ -65,6 +83,11 @@ def _to_review(check: str, result: dict) -> int:
         return result["counts"]["books_only"] + result["counts"]["bank_only"]
     if check == "flux":
         return sum(1 for a in result["answers"] if a["kind"] != "steady")
+    if check == "payouts":
+        return sum(result["counts"][s] for s in PAYOUT_LOOK)
+    if check == "gross-to-net":
+        off = sum(1 for a in result["answers"] if a["status"] in ("off", "not_proved"))
+        return off + len(result["rows_without_payout"])
     return len(result["answers"])
 
 
@@ -95,8 +118,38 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
 
     done: dict = {}
     names = [f["file"] for _, f in balances]
+    paid = [i for f in found["payouts"] for i in f["items"]]
+    recon = [i for f in found["recon"] for i in f["items"]]
+    paid_files = [f["file"] for f in found["payouts"]]
+    recon_files = [f["file"] for f in found["recon"]]
+    hashes = {f["file"]: f["sha256"] for role in found.values() for f in role}
+
+    def sums(names: list) -> dict:
+        return {"files_sha256": [hashes[n] for n in names]}
+
+    bad_id = any(not _PAYOUT_ID.match(str((i.get("record") or {}).get("external_id") or "")) for i in paid)
+    if not paid:
+        done["payouts"] = not_run("no processor payouts report in the folder", bank_files)
+    elif not bank:
+        done["payouts"] = not_run("no bank statement in the folder", paid_files)
+    elif bad_id:
+        done["payouts"] = not_run("a payouts report holds a row whose id is not a payout id (po_...)", paid_files)
+    else:
+        using = paid_files + bank_files
+        done["payouts"] = attempt(
+            "payouts", using, lambda: payouts.tie(bank_records(paid), bank_records(bank), sums(using))
+        )
+    if not recon:
+        done["gross-to-net"] = not_run("no itemized payout reconciliation report in the folder", paid_files)
+    else:
+        using = recon_files + paid_files
+        done["gross-to-net"] = attempt(
+            "gross-to-net",
+            using,
+            lambda: gross_to_net.prove(bank_records(recon), bank_records(paid) if paid else None, sums(using)),
+        )
     if not ledger:
-        for check in CHECKS:
+        for check in LEDGER_CHECKS:
             done[check] = not_run("no general ledger export in the folder", [])
     else:
         if not balances:
@@ -153,7 +206,7 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
             }
         )
     log = [{k: f[k] for k in ("file", "sha256", "role", "records")} | ({"why": f["why"]} if "why" in f else {})
-           for role in ("ledger", "trial_balance", "bank", "unused") for f in found[role]]  # fmt: skip
+           for role in ("ledger", "trial_balance", "bank", "payouts", "recon", "unused") for f in found[role]]  # fmt: skip
     return {
         "format": FORMAT,
         "month": month,

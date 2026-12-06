@@ -644,12 +644,25 @@ def close(args: list[str]) -> int:
         module = close_job.MODULES[c["check"]]
         sub = folder / c["check"]
         sub.mkdir()
+        (sub / "summary.txt").write_text(module.summary(result) + "\n", encoding="utf-8")
+        if c["check"] in ("payouts", "gross-to-net"):
+            if c["check"] == "payouts":
+                table.write_csv(sub / "answers.csv", table.rows(result))
+            else:
+                (sub / "answers.csv").write_text(
+                    _gtn_csv(result["answers"], result["rows_without_payout"], GTN_COLUMNS, result["lines"]),
+                    encoding="utf-8",
+                )
+            (sub / "receipts.jsonl").write_text(
+                "".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in result["receipts"]),
+                encoding="utf-8",
+            )
+            continue
         table.write_csv(sub / "answers.csv", [module.csv_row(x) for x in result["answers"]], module.COLUMNS)
         (sub / "answers.jsonl").write_text(
             "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
             encoding="utf-8",
         )
-        (sub / "summary.txt").write_text(module.summary(result) + "\n", encoding="utf-8")
     table.write_csv(folder / "index.csv", [close_job.index_row(c) for c in pack["checks"]], close_job.COLUMNS)
     (folder / "index.json").write_text(json.dumps(pack, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     (folder / "summary.txt").write_text(close_job.summary(pack) + "\n", encoding="utf-8")
