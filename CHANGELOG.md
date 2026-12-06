@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.10 (2026-12-06)
+
 - **`quarter proofs close FOLDER --month YYYY-MM [--account NAME]`**: is the month ready to close? One folder of
   exports in, one pack out. It runs every check that applies (tie-out, books-bank, feed, flux, anomalies, payouts, gross-to-net) and writes
   an index, each check's answers in its own folder, a log of every file by SHA-256 and what it was read as, and
