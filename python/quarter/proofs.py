@@ -29,6 +29,7 @@ from quarter import files
 from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
+from quarter.nickel import feed as feed_job
 from quarter.nickel import flux as flux_job
 from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import journal as journal_job
@@ -464,6 +465,63 @@ def books_bank(args: list[str]) -> int:
     return 1 if result["counts"]["books_only"] or result["counts"]["bank_only"] else 0
 
 
+def feed(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs feed",
+        description="Did the bank feed drop out, or post entries twice? The bank account in your ledger against the bank.",
+    )
+    parser.add_argument("books", help="a general ledger export (CSV) that Quarter Ingest reads as books")
+    parser.add_argument("bank", nargs="+", help="one or more statements of that account (CSV, OFX, BAI2 or camt.053)")
+    parser.add_argument("--account", help="the bank account's name in your books, as the ledger writes it")
+    parser.add_argument("--days", type=int, default=3, help="business days a line may take to clear (default 3)")
+    parser.add_argument(
+        "--gap", type=int, default=3, help="business days with no books line that make a gap (default 3)"
+    )
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: feed next to the books)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    if a.days < 0:
+        print(f"quarter: --days {a.days}: give zero or more business days", file=sys.stderr)
+        return 2
+    if a.gap < 1:
+        print(f"quarter: --gap {a.gap}: give one or more business days", file=sys.stderr)
+        return 2
+    try:
+        items, books_sha = _ledger(Path(a.books))
+        names = books_job.accounts(items)
+        if a.account not in [n for n, _ in names]:
+            listed = ", ".join(f"{n!r} ({c} lines)" for n, c in names)
+            ask = "name the bank account with --account" if not a.account else f"no account {a.account!r} in the books"
+            raise Refused(f"{Path(a.books).name}: {ask}; the ledger has {listed}")
+        records: list = []
+        shas: list[str] = [books_sha]
+        for name in a.bank:
+            got, sha = _read(Path(name), None)
+            records += [r for r in got if r.side == "bank"]
+            shas.append(sha)
+        folder = _folder(Path(a.books), a.out, "feed")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    result = feed_job.check(items, records, a.account, days=a.days, gap=a.gap, inputs={"files_sha256": shas})
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [feed_job.csv_row(x) for x in result["answers"]], feed_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(feed_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every gap, duplicate and leftover line)")
+    return 1 if result["answers"] else 0
+
+
 def ap(args: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quarter proofs ap",
@@ -736,6 +794,7 @@ def main(args: list[str]) -> int:
         "recurring": recurring,
         "spend": spend,
         "books-bank": books_bank,
+        "feed": feed,
         "ap": ap,
         "journal": journal,
         "flux": flux,
@@ -749,6 +808,7 @@ def main(args: list[str]) -> int:
             "       quarter proofs recurring FILE... [--out DIR] [--fees FILE] [--json]\n"
             "       quarter proofs spend FILE... [--rules FILE] [--month YYYY-MM] [--out DIR] [--json]\n"
             "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
+            "       quarter proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N] [--out DIR] [--json]\n"
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
             "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"

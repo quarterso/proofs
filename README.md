@@ -42,7 +42,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **One or more bank or card statements** for `proofs recurring` (a bank CSV, OFX, BAI2 or camt.053). Download each
   statement from your bank; overlapping downloads are fine, the same line is counted once.
 - **The same statements and a rules file you own** for `proofs spend` (see [`examples/spend/rules.toml`](examples/spend/rules.toml)).
-- **A general ledger export from your books and the bank's statements of that account** for `proofs books-bank`.
+- **A general ledger export from your books and the bank's statements of that account** for `proofs feed` and `proofs books-bank`.
 - **The payment files your bank sent (NACHA)** for `proofs ap`.
 - **The same itemized reconciliation report** (and the Payouts report) for `proofs journal`.
 - **A general ledger export holding two months** (or one export per month) for `proofs flux`.
@@ -55,6 +55,7 @@ python3 -I python/bin/quarter-proofs webhooks EVENTS LOG [--as-of TIME] --out DI
 python3 -I python/bin/quarter-proofs recurring FILE... [--out DIR] [--fees FILE] [--json]
 python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month YYYY-MM] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]
@@ -90,6 +91,12 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   ledger and at the bank alike). A credit card account is not supported yet: QuickBooks Online signs its lines by
   balance change (a charge is positive) while Xero signs debits positive, so the summary says when lines would match
   only with the sign reversed instead of flipping them.
+- **feed**: `gap`, `duplicate`, `books_only`, `bank_only`. Did the bank feed drop out, or post entries twice? Built on
+  books-bank's own pairing. A `gap` is at least `--gap` business days (default 3) with no books line of the account
+  while the bank shows lines nobody booked: one answer per stretch, citing every bank line, with money in and money out
+  kept apart. A `duplicate` is two books lines of one amount within `--days` business days where the bank shows the
+  amount fewer times, the usual mark of a feed reconnected. Every other unmatched line is listed as `books_only` or
+  `bank_only`, so nothing is netted or dropped. Exit 1 when there is any answer.
 - **ap**: `bank_changed`, `duplicate`, `paid`. Did we pay a vendor twice, or pay into a new bank account? Every bill
   payment in the files gets one answer. `bank_changed` is a vendor paid into an account it was never paid into before,
   after earlier payments elsewhere (compared by Quarter Ingest's account fingerprint, never the number); confirm it
