@@ -27,4 +27,8 @@ grep -q '^payouts,False,not_run,,,no processor payouts report in the folder,' "$
 grep -q '^- not used: notes.txt: ' "$out/summary.txt"
 test -f "$out/tie-out/answers.csv" && test ! -e "$out/flux"
 (cd "$out" && shasum -a 256 -c SHA256SUMS > /dev/null)
+# seal.json names SHA256SUMS by its hash and is the one file SHA256SUMS does not list: a signature goes over it.
+grep -q "\"sha256sums\":\"$(shasum -a 256 "$out/SHA256SUMS" | cut -c1-64)\"" "$out/seal.json"
+grep -q '"format":"quarter-proofs-close-seal/1"' "$out/seal.json"
+! grep -q 'seal.json' "$out/SHA256SUMS"
 echo "close: ok (4 checks to review, flux not run, notes.txt not used; pack in $out)"

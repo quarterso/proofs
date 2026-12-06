@@ -23,6 +23,7 @@ SHA-256 and what it was read as, and every file the pack could not use. Standard
 
 from __future__ import annotations
 
+import hashlib
 import re
 from decimal import Decimal
 
@@ -222,6 +223,24 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
 
 def index_row(c: dict) -> dict:
     return {**{k: c[k] for k in COLUMNS}, "inputs": "; ".join(c["inputs"])}
+
+
+SEAL_FORMAT = "quarter-proofs-close-seal/1"
+
+
+def seal(pack: dict, sums: bytes) -> dict:
+    """What a signature over the pack should cover, small enough to sign: the verdict and the SHA-256 of SHA256SUMS,
+    which lists every other file of the pack by its own hash. The seal is the one file SHA256SUMS does not list,
+    since it is written after it and names it. Quarter Proofs signs nothing; Quarter Receipts signs this file."""
+    return {
+        "format": SEAL_FORMAT,
+        "month": pack["month"],
+        "ready": pack["ready"],
+        "counts": pack["counts"],
+        "files": len(sums.splitlines()),
+        "sha256sums": hashlib.sha256(sums).hexdigest(),
+        "inputs": sorted({f["sha256"] for f in pack["files"]}),
+    }
 
 
 def summary(pack: dict) -> str:

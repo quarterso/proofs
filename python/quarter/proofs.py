@@ -676,11 +676,16 @@ def close(args: list[str]) -> int:
         "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(folder).as_posix()}\n" for p in made),
         encoding="utf-8",
     )
+    # After it, the seal: the verdict and the hash of SHA256SUMS in one small file a signature can stand over.
+    sealed = close_job.seal(pack, (folder / "SHA256SUMS").read_bytes())
+    (folder / "seal.json").write_text(
+        json.dumps(sealed, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
+    )
     if a.json:
         print(json.dumps(pack, indent=1, sort_keys=True))
     else:
         print(close_job.summary(pack))
-        print(f"Pack: {folder} (index.csv, summary.txt, one folder per check that ran, SHA256SUMS)")
+        print(f"Pack: {folder} (index.csv, summary.txt, one folder per check that ran, SHA256SUMS, seal.json)")
     return 0 if pack["ready"] else 1
 
 

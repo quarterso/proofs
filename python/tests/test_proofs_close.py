@@ -2,6 +2,7 @@
 """proofs close: every check that applies, and a check with a missing input is not run, never clear."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -280,6 +281,43 @@ class Command(unittest.TestCase):
                 code = proofs.main(["close", *args])
             self.assertEqual(code, 2, args)
             self.assertIn(said, err.getvalue())
+
+
+SEAL_PACK = {
+    "month": "2026-11",
+    "ready": False,
+    "counts": {"clear": 1, "review": 2, "not_run": 4},
+    "files": [{"sha256": "b" * 64}, {"sha256": "a" * 64}, {"sha256": "b" * 64}],
+}
+SEAL_SUMS = b"1111  index.csv\n2222  index.json\n3333  tie-out/answers.csv\n"
+
+
+class Seal(unittest.TestCase):
+    def test_the_seal_names_sha256sums_by_hash_and_carries_the_verdict(self):
+        sealed = close.seal(SEAL_PACK, SEAL_SUMS)
+        self.assertEqual(sealed["sha256sums"], hashlib.sha256(SEAL_SUMS).hexdigest())
+        self.assertEqual(
+            {k: sealed[k] for k in ("format", "month", "ready", "counts", "files")},
+            {
+                "format": "quarter-proofs-close-seal/1",
+                "month": "2026-11",
+                "ready": False,
+                "counts": {"clear": 1, "review": 2, "not_run": 4},
+                "files": 3,
+            },
+        )
+        self.assertEqual(sealed["inputs"], ["a" * 64, "b" * 64])  # each input once, in order
+
+    def test_one_changed_byte_of_any_pack_file_changes_the_seal(self):
+        changed = SEAL_SUMS.replace(b"3333", b"3334")
+        self.assertNotEqual(
+            close.seal(SEAL_PACK, changed)["sha256sums"], close.seal(SEAL_PACK, SEAL_SUMS)["sha256sums"]
+        )
+
+    def test_the_verdict_is_in_the_seal_so_a_signature_covers_it(self):
+        ready = close.seal({**SEAL_PACK, "ready": True}, SEAL_SUMS)
+        self.assertNotEqual(ready, close.seal(SEAL_PACK, SEAL_SUMS))
+        self.assertTrue(ready["ready"])
 
 
 if __name__ == "__main__":

@@ -6,6 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **A close pack can be signed.** `quarter proofs close` writes `seal.json` last: the verdict, the counts, each input
+  file's hash and the SHA-256 of `SHA256SUMS`. It is the one file `SHA256SUMS` does not list. Sign it with Quarter
+  Receipts (`quarter-receipt issue --check close --result PACK/seal.json`); a reader then checks the receipt, the
+  seal, `SHA256SUMS` and each file in turn. Quarter Proofs still signs nothing and reaches no network.
+
 ## 0.3.13 (2026-12-06)
 
 - **`quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end]`**:
