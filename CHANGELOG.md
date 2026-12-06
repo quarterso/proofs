@@ -7,9 +7,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 ## Unreleased
 
 - **`quarter proofs anomalies BOOKS... [--days] [--round] [--rare] [--rare-min] [--limit]`**: which ledger entries would an
-  auditor ask about? `duplicate` (the same amount to the same account from two entries within 3 days), `under_limit`
-  (within 2% below an approval limit), `round` (whole thousands of at least 1,000), `weekend`, and `rare_account` (opt-in,
-  lines to an account the ledger barely uses). One answer per entry, citing it; nothing is called wrong. Example in
+  auditor ask about? `duplicate` (the same amount to the same account from two entries within 3 days, every line
+  compared), `under_limit` (within 2% below an approval limit), `rare_account` (opt-in, lines to an account the ledger
+  barely uses), `weekend`, and last `round` (whole thousands of at least 1,000, a weak signal on its own). One answer per
+  entry or pair, citing it; nothing is called wrong. Example in
   `examples/anomalies/`.
 
 ## 0.3.9 (2026-12-05)

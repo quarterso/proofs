@@ -41,6 +41,25 @@ class Duplicates(unittest.TestCase):
         self.assertNotIn("duplicate", kinds(anomalies.check(cent)))
         self.assertIn("duplicate", kinds(anomalies.check(far, days=7)))
 
+    def test_a_repeated_smaller_line_inside_larger_entries_is_found(self):
+        # Two journal entries whose largest lines differ, each carrying the same 1,200.00 software line.
+        je1 = [
+            line("Payroll", "2026-11-10", 900000, "je-1"),
+            line("Software", "2026-11-10", 120000, "je-1"),
+            line("Cash", "2026-11-10", -1020000, "je-1"),
+        ]
+        je2 = [
+            line("Rent", "2026-11-11", 350000, "je-2"),
+            line("Software", "2026-11-11", 120000, "je-2"),
+            line("Cash", "2026-11-11", -470000, "je-2"),
+        ]
+        dup = [a for a in anomalies.check(je1 + je2)["answers"] if a["kind"] == "duplicate"]
+        self.assertEqual([(a["account"], a["amount_minor"]) for a in dup], [("Software", 120000)])
+
+    def test_round_is_listed_last(self):
+        r = anomalies.check(entry("2026-11-14", 1000000, "sat"), limit_major=Decimal(10100))
+        self.assertEqual(kinds(r), ["under_limit", "weekend", "round"])
+
     def test_lines_of_one_entry_are_never_a_duplicate_of_each_other(self):
         split = [
             line("Rent", "2026-11-03", 50000, "je"),

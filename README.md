@@ -107,11 +107,13 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   down compare size, so more revenue and more expense are both up. `flipped` is activity that changed sign (+5,000
   then -5,000), flagged on `--min` alone. Each flagged account cites its ledger entries,
   largest first. A month with no lines is refused, never read as zero. Exit 1 when any account is flagged.
-- **anomalies**: `duplicate`, `under_limit`, `rare_account`, `round`, `weekend`. Which ledger entries would an auditor
+- **anomalies**: `duplicate`, `under_limit`, `rare_account`, `weekend`, `round`. Which ledger entries would an auditor
   ask about? The same amount to the same account from two entries within `--days` (default 3); an entry within 2% below
-  `--limit`; an entry of at least `--round` (default 1,000) in whole thousands; an entry dated on a weekend; and, with
+  `--limit`; an entry dated on a weekend; an entry of at least `--round` (default 1,000) in whole thousands (a weak signal
+  on its own, listed last: rent and salaries are round too); and, with
   `--rare N` (off by default, as every account is rare on a short ledger), lines to an account used at most N times.
-  Each entry is judged by its largest line, so the two sides of one transaction are one answer. Nothing is called
+  Duplicates compare every line within an account, so a repeated line inside a larger entry is found; the other checks
+  judge an entry by its largest line, so the two sides of one transaction are one answer. Nothing is called
   wrong: each answer is a question, with the entries cited. Exit 1 when there is anything to ask about.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).

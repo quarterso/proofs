@@ -641,7 +641,9 @@ def anomalies(args: list[str]) -> int:
         help="days within which the same amount to the same account is a duplicate (default 3)",
     )
     parser.add_argument(
-        "--round", default="1000", help="an entry in whole thousands of at least this much is round (default 1000)"
+        "--round",
+        default="1000",
+        help="an entry in whole thousands of at least this much is round (default 1000); a weak signal on its own, listed last",
     )
     parser.add_argument(
         "--rare",

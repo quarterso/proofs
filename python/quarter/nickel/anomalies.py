@@ -4,7 +4,8 @@
   duplicate     two entries with the same amount to the same account within --days days of each other: an invoice
                 paid twice, a bill booked twice. The pair is one answer, naming both entries.
   round         an entry of at least --round (default 1,000) in whole thousands, with no cents: estimates, plugs and
-                made-up amounts are often round.
+                made-up amounts are often round. A weak signal on its own (rent and salaries are round too), so it is
+                listed last.
   weekend       an entry dated on a Saturday or Sunday.
   rare_account  with --rare N, a line to an account the ledger uses at most N times, of at least --rare-min (default
                 500): money in an account nobody normally touches. Off by default: on a short ledger every account is
@@ -12,8 +13,9 @@
   under_limit   with --limit, an entry within 2% below that approval limit: split or sized to stay under it.
 
 The books are general ledger exports read by Quarter Ingest (kind books, type ledger_line), read as flux reads them: a
-line in two exports counts once. An entry is all lines with one entry id; it is judged by its largest line, so each
-side of one transaction is not flagged twice. Nothing here says an entry is wrong: each answer is a question to ask,
+line in two exports counts once. Duplicates compare every line, account by account, so a repeated smaller line inside
+a larger entry is found; a pair of entries is still one answer. The other checks judge an entry by its largest line, so
+the two sides of one transaction are not flagged twice. Nothing here says an entry is wrong: each answer is a question to ask,
 with the entries cited. Amounts stay in minor units. Standard library only, Python 3.9 or later.
 """
 
@@ -26,7 +28,7 @@ from quarter import money
 from quarter.nickel import flux
 
 FORMAT = "quarter-proofs-anomalies/1"
-KINDS = ("duplicate", "under_limit", "rare_account", "round", "weekend")
+KINDS = ("duplicate", "under_limit", "rare_account", "weekend", "round")
 COLUMNS = ("kind", "day", "account", "amount_minor", "currency", "entry", "other", "why")
 UNDER = Decimal("0.02")  # how far below --limit counts as just under it
 
