@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end]`**:
+  does the payroll register tie to the ledger? Gross pay, employee withholding, employer taxes and net pay are each
+  one answer, tied to the lines on their own side of the account the map names. Lines on the other side are shown
+  and never netted in, and a total that ties beside them is `tied_on_side`, not `tied` (the map may say payments out
+  of a liability are expected). A blank amount, or one with more decimals than its currency has, is refused. Two components in one account on one side are `not_separable`, never tied. Pay runs outside
+  the period are left out and counted. Example in `examples/payroll/`.
+
 ## 0.3.12 (2026-12-06)
 
 - **`quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB]`**: does a schedule you keep

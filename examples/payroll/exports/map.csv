@@ -1,0 +1,5 @@
+component,account,side,other_side
+gross,Wages Expense,debit,
+employer_taxes,Payroll Tax Expense,debit,
+employee_taxes,Payroll Liabilities: Withholding,credit,payments
+net,Operating Checking,credit,

@@ -1,0 +1,35 @@
+Example Books Co.
+General Ledger
+November - December 2026
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Operating Checking,,,,,,,,
+,11/13/2026,Journal Entry,PR-1113,,Payroll 11/13 net pay,-Split-,"-7,800.00","-7,800.00"
+,11/27/2026,Journal Entry,PR-1127,,Payroll 11/27 net pay,-Split-,"-7,800.00","-15,600.00"
+,12/11/2026,Journal Entry,PR-1211,,Payroll 12/11 net pay,-Split-,"-7,800.00","-23,400.00"
+Total for Operating Checking,,,,,,,"-$23,400.00",
+Tax Savings,,,,,,,,
+,11/20/2026,Check,3051,Tax Authority,Withholding deposit,Payroll Liabilities: Withholding,"-2,200.00","-2,200.00"
+Total for Tax Savings,,,,,,,"-$2,200.00",
+Wages Expense,,,,,,,,
+,11/13/2026,Journal Entry,PR-1113,,Payroll 11/13 gross,-Split-,"10,000.00","10,000.00"
+,11/27/2026,Journal Entry,PR-1127,,Payroll 11/27 gross,-Split-,"10,009.00","20,009.00"
+,12/11/2026,Journal Entry,PR-1211,,Payroll 12/11 gross,-Split-,"10,000.00","30,009.00"
+Total for Wages Expense,,,,,,,"$30,009.00",
+Payroll Tax Expense,,,,,,,,
+,11/13/2026,Journal Entry,PR-1113,,Payroll 11/13 employer taxes,-Split-,765.00,765.00
+,11/27/2026,Journal Entry,PR-1127,,Payroll 11/27 employer taxes,-Split-,756.00,"1,521.00"
+,12/11/2026,Journal Entry,PR-1211,,Payroll 12/11 employer taxes,-Split-,765.00,"2,286.00"
+Total for Payroll Tax Expense,,,,,,,"$2,286.00",
+Payroll Liabilities: Withholding,,,,,,,,
+,11/13/2026,Journal Entry,PR-1113,,Payroll 11/13 withholding,-Split-,"-2,200.00","-2,200.00"
+,11/20/2026,Check,3051,Tax Authority,Withholding deposit,Tax Savings,"2,200.00",0.00
+,11/27/2026,Journal Entry,PR-1127,,Payroll 11/27 withholding,-Split-,"-2,200.00","-2,200.00"
+,12/11/2026,Journal Entry,PR-1211,,Payroll 12/11 withholding,-Split-,"-2,200.00","-4,400.00"
+Total for Payroll Liabilities: Withholding,,,,,,,"-$4,400.00",
+Payroll Liabilities: Employer Taxes,,,,,,,,
+,11/13/2026,Journal Entry,PR-1113,,Payroll 11/13 employer taxes,-Split-,-765.00,-765.00
+,11/27/2026,Journal Entry,PR-1127,,Payroll 11/27 employer taxes,-Split-,-765.00,"-1,530.00"
+,12/11/2026,Journal Entry,PR-1211,,Payroll 12/11 employer taxes,-Split-,-765.00,"-2,295.00"
+Total for Payroll Liabilities: Employer Taxes,,,,,,,"-$2,295.00",
+TOTAL,,,,,,,0.00,
