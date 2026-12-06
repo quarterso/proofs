@@ -12,7 +12,7 @@ Reasons a difference is explained:
   duplicated_entry           an entry posted twice (same account, day and amount, the second copy of one entry), when
                              the extra copies add up to exactly what is left of the difference.
 
-The ledger total is every ledger line of the account, plus its balance in the opening trial balance when one is
+The ledger total is every ledger line of the account, a line with no date included and counted as such, plus its balance in the opening trial balance when one is
 given (then only lines dated after that opening day count). The difference is ledger minus trial balance, debits
 positive. Two accounts whose unexplained amounts are equal and opposite are named to each other, as one missing or
 misposted entry between them would show; that is a pointer, not an explanation, and both stay `differs`. Each
@@ -91,11 +91,16 @@ def check(
     opening, opened = balances(opening_items) if opening_items else ({}, None)
     if opened is not None and opened >= as_of:
         raise ValueError(f"the opening trial balance ({opened}) is not before the closing one ({as_of})")
-    lines = [ln for ln in flux.lines(books_items) if len(ln["day"]) == 10]
+    lines = flux.lines(books_items)
     if not lines:
         raise ValueError("the books have no ledger lines")
-    before = [ln for ln in lines if opened is not None and ln["day"] <= opened]
-    lines = [ln for ln in lines if opened is None or ln["day"] > opened]
+
+    # A line with no full date is still money: it stays in its account's total and is counted, never dropped.
+    def dated(ln: dict) -> bool:
+        return len(ln["day"]) == 10
+
+    before = [ln for ln in lines if opened is not None and dated(ln) and ln["day"] <= opened]
+    lines = [ln for ln in lines if opened is None or not dated(ln) or ln["day"] > opened]
     by: dict = {}
     for ln in lines:
         by.setdefault((ln["account"], ln["currency"]), []).append(ln)
@@ -109,7 +114,7 @@ def check(
         stated, row = closing.get(key, (0, None))
         difference = ledger - stated
         explained = []
-        late = [ln for ln in own if ln["day"] > as_of]
+        late = [ln for ln in own if dated(ln) and ln["day"] > as_of]
         if late:
             explained.append(
                 {
@@ -119,7 +124,7 @@ def check(
                 }
             )
         left = difference - sum(e["amount_minor"] for e in explained)
-        groups = _copies([ln for ln in own if ln["day"] <= as_of])
+        groups = _copies([ln for ln in own if dated(ln) and ln["day"] <= as_of])
         extra = [(sum(ln["minor"] for ln in g[1:]), g) for g in groups]
         chosen = []
         if left and extra:
@@ -151,6 +156,7 @@ def check(
                 "trial_balance_line": row,
                 "in_ledger": bool(own) or key in opening,
                 "possible_duplicates": len(groups),
+                "undated_lines": sum(1 for ln in own if not dated(ln)),
                 "offset_by": None,
                 "why": "",
             }
@@ -192,6 +198,8 @@ def _why(a: dict, as_of: str) -> str:
         head += " (not in the trial balance)"
     elif not a["in_ledger"]:
         head += " (no ledger line)"
+    if a["undated_lines"]:
+        head += f" ({a['undated_lines']} ledger line(s) with no date counted)"
     if a["kind"] == "tied":
         return head
     parts = []

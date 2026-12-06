@@ -139,6 +139,33 @@ class Ties(unittest.TestCase):
             self.assertEqual(a["ledger_minor"] - a["trial_balance_minor"], a["difference_minor"])
             self.assertEqual(explained + a["unexplained_minor"], a["difference_minor"])
 
+    def test_a_line_with_no_date_stays_in_the_total_and_is_counted(self):
+        books = [*BOOKS, gl("Checking", "", -700, "odd", 9), gl("Fees", None, 700, "odd", 31)]
+        r = tie_out.check(books, BALANCE)
+        checking, fees = by(r)["Checking"], by(r)["Fees"]
+        self.assertEqual(
+            (checking["ledger_minor"], checking["kind"], checking["unexplained_minor"]), (49300, "differs", -700)
+        )
+        self.assertEqual((checking["undated_lines"], checking["explained"]), (1, []))
+        self.assertIn("1 ledger line(s) with no date counted", checking["why"])
+        self.assertEqual((fees["kind"], fees["unexplained_minor"], fees["undated_lines"]), ("differs", 700, 1))
+        tied = tie_out.check(books, [tb("Checking", 49300, 6), tb("Sales", -50000, 7), tb("Fees", 700, 8)])
+        self.assertTrue(tied["ties"])
+        self.assertEqual(by(tied)["Fees"]["undated_lines"], 1)
+
+    def test_an_account_on_one_side_only_differs_and_is_never_skipped(self):
+        books = [*BOOKS, gl("Checking", "2026-11-05", -900, "x", 9), gl("Travel", "2026-11-05", 900, "x", 31)]
+        r = tie_out.check(books, [tb("Checking", 49100, 6), tb("Sales", -50000, 7), tb("Loan", -1200, 8)])
+        travel, loan = by(r)["Travel"], by(r)["Loan"]
+        self.assertEqual(
+            (travel["kind"], travel["unexplained_minor"], travel["trial_balance_line"]), ("differs", 900, None)
+        )
+        self.assertEqual((loan["kind"], loan["unexplained_minor"], loan["in_ledger"]), ("differs", 1200, False))
+        self.assertIn("not in the trial balance", travel["why"])
+        self.assertIn("no ledger line", loan["why"])
+        self.assertIn("- differs: Loan:", tie_out.summary(r))
+        self.assertIn("- differs: Travel:", tie_out.summary(r))
+
 
 class Opening(unittest.TestCase):
     def test_an_opening_balance_carries_in_and_earlier_lines_are_left_out(self):
