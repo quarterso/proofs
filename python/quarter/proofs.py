@@ -468,7 +468,9 @@ def books_bank(args: list[str]) -> int:
     else:
         print(books_job.summary(result))
         print(f"Answers: {folder} (answers.csv and answers.jsonl: every line and what it matched)")
-    return 1 if result["counts"]["books_only"] or result["counts"]["bank_only"] else 0
+    # Lines that could not be checked (outside the bank files' dates, or undated) are not agreement either.
+    left = result["counts"]["books_only"] + result["counts"]["bank_only"]
+    return 1 if left or result["books_outside_period"] or result["books_undated"] else 0
 
 
 def feed(args: list[str]) -> int:
@@ -525,7 +527,7 @@ def feed(args: list[str]) -> int:
     else:
         print(feed_job.summary(result))
         print(f"Answers: {folder} (answers.csv and answers.jsonl: every gap, duplicate and leftover line)")
-    return 1 if result["answers"] else 0
+    return 1 if result["answers"] or result["books_outside_period"] or result["books_undated"] else 0
 
 
 def _trial_balance(path: Path) -> tuple[list[dict], str]:

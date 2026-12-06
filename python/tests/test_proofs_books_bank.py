@@ -15,7 +15,7 @@ from stand_in import CONTRACT, StandIn, lines
 from test_proofs_recurring import item, rec
 
 from quarter import proofs
-from quarter.nickel import books_bank
+from quarter.nickel import books_bank, feed
 
 ACCOUNT = "Operating Checking"
 
@@ -104,6 +104,45 @@ class BooksBank(unittest.TestCase):
     def test_accounts_lists_every_ledger_account_most_lines_first(self):
         items = [ledger("2026-11-01", 1, "a"), ledger("2026-11-02", 1, "b"), ledger("2026-11-02", -1, "b", "Rent")]
         self.assertEqual(books_bank.accounts(items), [(ACCOUNT, 2), ("Rent", 1)])
+
+
+class NotChecked(unittest.TestCase):
+    BANK = (rec("Fee", "2026-11-03", -500, 2),)
+
+    def test_a_books_line_outside_the_bank_files_dates_is_listed_and_the_books_are_not_said_to_agree(self):
+        r = books_bank.check(
+            [ledger("2026-11-03", -500, "a"), ledger("2026-11-25", -70000, "late")], list(self.BANK), ACCOUNT
+        )
+        self.assertEqual(r["counts"], {"books_only": 0, "bank_only": 0, "matched": 1})
+        self.assertEqual(
+            r["outside"],
+            [{"day": "2026-11-25", "amount_minor": -70000, "currency": "USD", "books": "books.csv entry late"}],
+        )
+        text = books_bank.summary(r)
+        self.assertNotIn("agree with the bank", text)
+        self.assertIn("1 books line(s) outside the bank files' dates were not checked", text)
+
+    def test_a_books_line_with_no_date_is_kept_counted_and_never_matched_by_guess(self):
+        for day in ("", None, "2026-11"):
+            r = books_bank.check([ledger("2026-11-03", -500, "a"), ledger(day, -500, "b")], list(self.BANK), ACCOUNT)
+            self.assertEqual((r["counts"]["matched"], r["books_undated"]), (1, 1), day)
+            self.assertEqual(r["undated"], [{"amount_minor": -500, "currency": "USD", "books": "books.csv entry b"}])
+            self.assertNotIn("agree with the bank", books_bank.summary(r))
+            self.assertIn("1 books line(s) have no date and were not checked", books_bank.summary(r))
+
+    def test_with_every_line_checked_the_books_agree(self):
+        r = books_bank.check([ledger("2026-11-03", -500, "a")], list(self.BANK), ACCOUNT)
+        self.assertEqual((r["outside"], r["books_undated"]), ([], 0))
+        self.assertIn("The books agree with the bank.", books_bank.summary(r))
+
+    def test_the_feed_check_carries_the_same_lists(self):
+        r = feed.check(
+            [ledger("2026-11-03", -500, "a"), ledger("", -900, "b"), ledger("2026-12-20", -1, "c")],
+            list(self.BANK),
+            ACCOUNT,
+        )
+        self.assertEqual((len(r["outside"]), r["books_undated"]), (1, 1))
+        self.assertIn("have no date and were not checked", feed.summary(r))
 
 
 class Command(unittest.TestCase):

@@ -44,9 +44,13 @@ def _books_lines(items: list, account: str) -> list:
         rec = i.get("record") or {}
         if rec.get("type") != "ledger_line" or rec.get("account") != account:
             continue
+        try:
+            day = date.fromisoformat(str(rec.get("day") or "")[:10])
+        except ValueError:
+            day = None  # a line with no full date: kept, counted, and never matched to a bank line by guess
         out.append(
             {
-                "day": date.fromisoformat(str(rec["day"])[:10]),
+                "day": day,
                 "minor": int(rec["amount_minor"]),
                 "currency": rec.get("currency") or "USD",
                 "where": f"{i.get('file') or 'books'} entry {rec.get('entry') or n}",
@@ -62,7 +66,9 @@ def _gap(a: date, b: date) -> int:
 
 def check(books_items: list, bank_records: list, account: str, days: int = 3, inputs: dict | None = None) -> dict:
     """Books against bank for one account. books_items are Ingest's raw books items; bank_records are bank Records."""
-    books = _books_lines(books_items, account)
+    every = _books_lines(books_items, account)
+    undated = [b for b in every if b["day"] is None]
+    books = [b for b in every if b["day"] is not None]
     txns, merged = recurring.dedupe(bank_records)
     bank = [
         {"day": t.day, "minor": t.minor, "currency": t.currency, "where": t.where, "order": n}
@@ -152,6 +158,14 @@ def check(books_items: list, bank_records: list, account: str, days: int = 3, in
         "period": [str(start), str(end)] if start else None,
         "counts": counts,
         "books_outside_period": len(outside),
+        # The books lines no bank line was looked for: outside the bank files' dates, or with no date at all. They
+        # are not mismatches, and they are not checked either, so the books cannot be said to agree while any exist.
+        "outside": [
+            {"day": str(b["day"]), "amount_minor": b["minor"], "currency": b["currency"], "books": b["where"]}
+            for b in sorted(outside, key=lambda x: (x["day"], x["order"]))
+        ],
+        "books_undated": len(undated),
+        "undated": [{"amount_minor": b["minor"], "currency": b["currency"], "books": b["where"]} for b in undated],
         "reversed_sign": reversed_pairs,
         "merged": len(merged),
         "answers": answers,
@@ -180,15 +194,21 @@ def csv_row(a: dict) -> dict:
 def summary(result: dict) -> str:
     c = result["counts"]
     if not result["period"]:
-        return f"No bank lines to compare {result['account']} against."
+        return f"No bank lines to compare {result['account']} against. Nothing was checked."
     head = (
         f"{result['account']} against the bank ({result['period'][0]} to {result['period'][1]}): "
         f"{c['matched']} matched, {c['books_only']} only in the books, {c['bank_only']} only at the bank."
     )
-    if c["books_only"] == c["bank_only"] == 0:
+    unchecked = result["books_outside_period"] + result.get("books_undated", 0)
+    if c["books_only"] == c["bank_only"] == 0 and not unchecked:
         head += " The books agree with the bank."
     if result["books_outside_period"]:
-        head += f" {result['books_outside_period']} books line(s) outside the bank files' dates were left out."
+        head += (
+            f" {result['books_outside_period']} books line(s) outside the bank files' dates were not checked: get a "
+            "statement that covers them."
+        )
+    if result.get("books_undated"):
+        head += f" {result['books_undated']} books line(s) have no date and were not checked."
     if result["merged"]:
         head += f" {result['merged']} overlapping bank line(s) merged."
     if result.get("reversed_sign"):
