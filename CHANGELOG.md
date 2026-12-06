@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.12 (2026-12-06)
+
 - **`quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB]`**: does a schedule you keep
   tie to the ledger? Prepaids, accruals, fixed assets, deferred revenue: each account's rows on the schedule against
   that account's ledger balance on the day (`tied`, `differs` with the difference shown whole, or `not_in_ledger`).
