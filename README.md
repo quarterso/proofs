@@ -113,7 +113,10 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   log of every file by SHA-256 and what it was read as, and `SHA256SUMS` over the pack. A check whose input is missing,
   or whose job refuses the file, is `not_run` with the reason; it is never shown as clear. Two trial balances are read
   as the opening and the closing one. Files no check uses are listed, not ignored. Nothing is recomputed: every number
-  is the job's own. Processor reports are not part of the pack yet. Exit 0 only when every check is clear.
+  is the job's own. Tie-out, books-bank and feed are blocking: the month is ready, and the
+  exit code 0, only when all three ran and are clear. Flux and anomalies are advisory: they never block, their counts
+  are always shown, and a ready month reads "Ready to close, N advisory item(s) to look at". Processor reports are not
+  part of the pack yet.
 - **ap**: `bank_changed`, `duplicate`, `paid`. Did we pay a vendor twice, or pay into a new bank account? Every bill
   payment in the files gets one answer. `bank_changed` is a vendor paid into an account it was never paid into before,
   after earlier payments elsewhere (compared by Quarter Ingest's account fingerprint, never the number); confirm it

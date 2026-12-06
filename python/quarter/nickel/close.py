@@ -11,8 +11,11 @@ The pack runs the checks Quarter Proofs already has, on the files it finds, and 
 
 Each check ends in one of three states. `clear`: it ran and found nothing to look at. `review`: it ran and has
 answers to look at; its count is in the index and its answers are in its own folder. `not_run`: an input is missing
-or the job refused it, with the reason. A check that did not run is never shown as clear, and the pack is ready only
-when every check is clear. Nothing is recomputed here: each number is the job's own. The log names every file by its
+or the job refused it, with the reason. A check that did not run is never shown as clear.
+
+Tie-out, books-bank and feed are blocking: the month is ready only when all three ran and are clear. Flux and
+anomalies are advisory: they inform a reviewer and never block, but their answers are counted and always shown, so a
+ready month with advisory answers says how many there are to look at. Nothing is recomputed here: each number is the job's own. The log names every file by its
 SHA-256 and what it was read as, and every file the pack could not use. Standard library only, Python 3.9 or later.
 """
 
@@ -25,7 +28,8 @@ from quarter.nickel import anomalies, books_bank, feed, flux, tie_out
 FORMAT = "quarter-proofs-close/1"
 CHECKS = ("tie-out", "books-bank", "feed", "flux", "anomalies")
 STATES = ("clear", "review", "not_run")
-COLUMNS = ("check", "state", "to_review", "headline", "reason", "inputs", "answers")
+BLOCKING = ("tie-out", "books-bank", "feed")
+COLUMNS = ("check", "blocking", "state", "to_review", "headline", "reason", "inputs", "answers")
 MODULES = {"tie-out": tie_out, "books-bank": books_bank, "feed": feed, "flux": flux, "anomalies": anomalies}
 
 
@@ -138,6 +142,7 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
         checks.append(
             {
                 "check": check,
+                "blocking": check in BLOCKING,
                 "state": d["state"],
                 "to_review": d.get("to_review", 0) if result else None,
                 "headline": MODULES[check].summary(result).split("\n")[0] if result else None,
@@ -153,7 +158,9 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
         "format": FORMAT,
         "month": month,
         "account": account,
-        "ready": all(c["state"] == "clear" for c in checks),
+        "ready": all(c["state"] == "clear" for c in checks if c["blocking"]),
+        "advisory_to_review": sum(c["to_review"] or 0 for c in checks if not c["blocking"]),
+        "advisory_not_run": sum(1 for c in checks if not c["blocking"] and c["state"] == "not_run"),
         "counts": {s: sum(1 for c in checks if c["state"] == s) for s in STATES},
         "checks": checks,
         "files": log,
@@ -169,15 +176,24 @@ def summary(pack: dict) -> str:
     head = (
         f"Close pack for {pack['month']}: {n['clear']} check(s) clear, {n['review']} to review, {n['not_run']} not run."
     )
-    head += " Ready to close." if pack["ready"] else " Not ready to close."
+    if not pack["ready"]:
+        head += " Not ready to close: a blocking check is not clear."
+    else:
+        extra = []
+        if pack["advisory_to_review"]:
+            extra.append(f"{pack['advisory_to_review']} advisory item(s) to look at")
+        if pack["advisory_not_run"]:
+            extra.append(f"{pack['advisory_not_run']} advisory check(s) not run")
+        head += " Ready to close" + (", " + " and ".join(extra) if extra else "") + "."
     lines = [head]
     for c in pack["checks"]:
+        label = f"{c['check']} ({'blocking' if c['blocking'] else 'advisory'})"
         if c["state"] == "not_run":
-            lines.append(f"- {c['check']}: not run: {c['reason']}")
+            lines.append(f"- {label}: not run: {c['reason']}")
         elif c["state"] == "review":
-            lines.append(f"- {c['check']}: {c['to_review']} to review. {c['headline']}")
+            lines.append(f"- {label}: {c['to_review']} to review. {c['headline']}")
         else:
-            lines.append(f"- {c['check']}: clear. {c['headline']}")
+            lines.append(f"- {label}: clear. {c['headline']}")
     unused = [f for f in pack["files"] if f["role"] == "unused"]
     for f in unused:
         lines.append(f"- not used: {f['file']}: {f['why']}")

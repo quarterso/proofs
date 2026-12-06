@@ -50,7 +50,8 @@ class Pack(unittest.TestCase):
         p = pack(f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", BANK))
         self.assertEqual(states(p), dict.fromkeys(close.CHECKS, "clear"))
         self.assertTrue(p["ready"])
-        self.assertIn("Ready to close.", close.summary(p))
+        self.assertIn(" Ready to close.", close.summary(p))
+        self.assertEqual([c["blocking"] for c in p["checks"]], [True, True, True, False, False])
         self.assertEqual([c["to_review"] for c in p["checks"]], [0, 0, 0, 0, 0])
 
     def test_a_check_with_a_missing_input_is_not_run_and_the_month_is_not_ready(self):
@@ -66,8 +67,40 @@ class Pack(unittest.TestCase):
                 (row["state"], row["reason"], row["to_review"], row["answers"]), ("not_run", reason, None, None)
             )
             self.assertFalse(p["ready"])
-            self.assertIn(f"- {check}: not run: {reason}", close.summary(p))
-            self.assertNotIn(f"- {check}: clear", close.summary(p))
+            self.assertIn(f"- {check} (blocking): not run: {reason}", close.summary(p))
+            self.assertNotIn(f"- {check} (blocking): clear", close.summary(p))
+            self.assertIn("Not ready to close", close.summary(p))
+
+    def test_advisory_answers_never_block_but_are_always_counted_in_the_headline(self):
+        weekend = [gl("Checking", "2026-11-07", 9000, "sat", 9), gl("Sales", "2026-11-07", -9000, "sat", 22)]
+        balance = [tb("Checking", 110200, 6), tb("Sales", -110200, 7)]
+        bank = [*BANK, item("TRANSFER", "2026-11-09", 9000, 4)]
+        p = pack(f("gl.csv", LEDGER + weekend), f("tb.csv", balance), f("bank.csv", bank))
+        rows = {c["check"]: c for c in p["checks"]}
+        self.assertEqual([rows[c]["state"] for c in close.BLOCKING], ["clear", "clear", "clear"])
+        self.assertEqual((rows["anomalies"]["state"], rows["anomalies"]["blocking"]), ("review", False))
+        self.assertTrue(p["ready"])
+        self.assertGreaterEqual(p["advisory_to_review"], 1)
+        head = close.summary(p).split("\n")[0]
+        self.assertIn(f"Ready to close, {p['advisory_to_review']} advisory item(s) to look at.", head)
+        self.assertNotIn("Ready to close.", head)
+
+    def test_an_advisory_check_not_run_is_listed_with_its_reason_and_does_not_block(self):
+        only_november = LEDGER[2:]
+        balance = [tb("Checking", 51200, 6), tb("Sales", -51200, 7)]
+        p = pack(f("gl.csv", only_november), f("tb.csv", balance), f("bank.csv", BANK[1:]))
+        self.assertTrue(p["ready"])
+        self.assertEqual(p["advisory_not_run"], 1)
+        text = close.summary(p)
+        self.assertIn("Ready to close, 1 advisory check(s) not run.", text)
+        self.assertIn("- flux (advisory): not run: ", text)
+
+    def test_a_blocking_check_not_run_is_never_ready_whatever_the_advisory_checks_say(self):
+        p = pack(f("gl.csv", LEDGER), f("bank.csv", BANK))
+        self.assertEqual(
+            (states(p)["flux"], states(p)["anomalies"], states(p)["tie-out"]), ("clear", "clear", "not_run")
+        )
+        self.assertFalse(p["ready"])
 
     def test_no_ledger_means_nothing_runs(self):
         p = pack(f("tb.csv", BALANCE), f("bank.csv", BANK))
