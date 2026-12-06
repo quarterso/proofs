@@ -1,0 +1,38 @@
+Example Books Co.
+General Ledger
+January - December 2026
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Operating Checking,,,,,,,,
+,02/03/2026,Bill Payment (Check),1041,Northwind Staffing,,Accounts Payable (A/P),"-2,400.00","-2,400.00"
+,05/11/2026,Check,1058,Alder Bookkeeping,,Professional Fees,-450.00,"-2,850.00"
+,06/02/2026,Bill Payment (Check),1066,Northwind Staffing,,Accounts Payable (A/P),"-2,400.00","-5,250.00"
+,07/15/2026,Check,1071,Maple Court Design,,Contractors,-900.00,"-6,150.00"
+,10/20/2026,Check,1090,Maple Court Design,,Contractors,-800.00,"-6,950.00"
+,01/08/2027,Check,1102,Maple Court Design,,Contractors,-700.00,"-7,650.00"
+Total for Operating Checking,,,,,,,"-$7,650.00",
+Company Credit Card,,,,,,,,
+,03/09/2026,Credit Card Expense,,Maple Court Design,,Contractors,"-1,200.00","-1,200.00"
+,04/22/2026,Credit Card Expense,,Paper Lantern Supply,,Office Supplies,"-1,350.00","-2,550.00"
+Total for Company Credit Card,,,,,,,"-$2,550.00",
+Accounts Payable (A/P),,,,,,,,
+,01/28/2026,Bill,NS-01,Northwind Staffing,,Contractors,"-2,400.00","-2,400.00"
+,02/03/2026,Bill Payment (Check),1041,Northwind Staffing,,Operating Checking,"2,400.00",0.00
+,05/28/2026,Bill,NS-02,Northwind Staffing,,Contractors,"-2,400.00","-2,400.00"
+,06/02/2026,Bill Payment (Check),1066,Northwind Staffing,,Operating Checking,"2,400.00",0.00
+Total for Accounts Payable (A/P),,,,,,,$0.00,
+Contractors,,,,,,,,
+,01/28/2026,Bill,NS-01,Northwind Staffing,,Accounts Payable (A/P),"2,400.00","2,400.00"
+,03/09/2026,Credit Card Expense,,Maple Court Design,,Company Credit Card,"1,200.00","3,600.00"
+,05/28/2026,Bill,NS-02,Northwind Staffing,,Accounts Payable (A/P),"2,400.00","6,000.00"
+,07/15/2026,Check,1071,Maple Court Design,,Operating Checking,900.00,"6,900.00"
+,10/20/2026,Check,1090,Maple Court Design,,Operating Checking,800.00,"7,700.00"
+,01/08/2027,Check,1102,Maple Court Design,,Operating Checking,700.00,"8,400.00"
+Total for Contractors,,,,,,,"$8,400.00",
+Professional Fees,,,,,,,,
+,05/11/2026,Check,1058,Alder Bookkeeping,,Operating Checking,450.00,450.00
+Total for Professional Fees,,,,,,,$450.00,
+Office Supplies,,,,,,,,
+,04/22/2026,Credit Card Expense,,Paper Lantern Supply,,Company Credit Card,"1,350.00","1,350.00"
+Total for Office Supplies,,,,,,,"$1,350.00",
+TOTAL,,,,,,,0.00,

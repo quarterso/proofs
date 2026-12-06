@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]`**: which vendors
+  were paid at or over the threshold in the year, and which are not on your W-9 list? One answer per vendor and
+  currency (`no_w9`, `over`, `under`, `card_only`) with the row of every payment behind its total. Card and processor
+  payments are left out and listed with their rows, as the IRS Instructions for Forms 1099-MISC and 1099-NEC put them
+  on Form 1099-K. The threshold is required and never assumed. It prepares the list; it does not decide what is
+  reportable. Needs Quarter Ingest 0.3.6 for the name and transaction type on each ledger line. Example in
+  `examples/1099/`.
 - **Reads through Quarter Ingest v0.3.6** (was v0.3.5; same contract and schema hash), which names who each ledger
   line was with (`party`) and its transaction type.
 
