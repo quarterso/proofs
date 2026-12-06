@@ -57,7 +57,7 @@ python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month Y
 python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
-python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]
 ```
 
@@ -107,6 +107,8 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   down compare size, so more revenue and more expense are both up. `flipped` is activity that changed sign (+5,000
   then -5,000), flagged on `--min` alone. Each flagged account cites its ledger entries,
   largest first. A month with no lines is refused, never read as zero. Exit 1 when any account is flagged.
+  Then the top movers: the `--top` accounts (default 5, 0 for none) with the largest change, flagged or not, each with
+  its share of all movement in its currency and the largest entries of both months, also written as `movers.csv`.
 - **anomalies**: `duplicate`, `under_limit`, `rare_account`, `weekend`, `round`. Which ledger entries would an auditor
   ask about? The same amount to the same account from two entries within `--days` (default 3); an entry within 2% below
   `--limit`; an entry dated on a weekend; an entry of at least `--round` (default 1,000) in whole thousands (a weak signal
