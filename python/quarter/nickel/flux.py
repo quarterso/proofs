@@ -85,6 +85,9 @@ def lines(items: list) -> list:
                 "month": day[:7],
                 "minor": int(rec["amount_minor"]),
                 "where": f"{i.get('file') or 'books'} entry {rec.get('entry') or n}",
+                "file": i.get("file") or "books",
+                "line": i.get("line"),
+                "entry": str(rec.get("entry") or n),
             }
         )
     return out

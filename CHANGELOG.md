@@ -6,6 +6,14 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs tie-out BOOKS... --trial-balance TB [--opening TB]`**: does the ledger tie to the trial balance?
+  Each account's ledger total against its trial balance line: `tied`, `explained` (every cent of the difference has a
+  reason, each citing its rows) or `differs` (the unexplained amount is shown, never rounded and never netted against
+  another account). Reasons: ledger lines dated after the trial balance's day, and an entry posted twice whose extra
+  copies add up to exactly what is left. Two accounts off by equal and opposite amounts are named to each other, as a
+  pointer only. `--opening` carries in a starting trial balance for a ledger that does not begin at zero. Needs
+  Quarter Ingest 0.3.5 for the trial balance and the row numbers. Example in `examples/tie-out/`.
+
 - **Reads through Quarter Ingest v0.3.5** (was v0.3.4; same contract and schema hash), which reads a trial balance as
   records and gives every ledger line the row it came from.
 
