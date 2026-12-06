@@ -44,6 +44,19 @@ COLUMNS = (
     "why",
 )
 CITED = 10  # entries cited per flagged account, largest first
+MOVER_COLUMNS = (
+    "rank",
+    "account",
+    "currency",
+    "kind",
+    "amount_minor",
+    "prior_amount_minor",
+    "change_minor",
+    "share_bp",
+    "lines",
+    "prior_lines",
+)
+DRIVERS = 3  # entries cited per mover and month, largest first
 
 
 def lines(items: list) -> list:
@@ -93,6 +106,7 @@ def check(
     pct: float = 10.0,
     min_major: Decimal = Decimal(500),
     inputs: dict | None = None,
+    top: int = 5,
 ) -> dict:
     """One answer per account and currency with activity in either month. Raises ValueError for a month with no lines."""
     all_lines = lines(items)
@@ -114,6 +128,7 @@ def check(
             g[ln["month"]].append(ln)
 
     answers = []
+    drivers: dict = {}
     for (account, cur), g in groups.items():
         now_lines, before_lines = g[month], g[against]
         now = sum(x["minor"] for x in now_lines)
@@ -133,6 +148,7 @@ def check(
         else:
             kind = "steady"
         cited = sorted(now_lines or before_lines, key=lambda x: (-abs(x["minor"]), x["day"], x["where"]))
+        drivers[(account, cur)] = (now_lines, before_lines)
         answers.append(
             {
                 "kind": kind,
@@ -160,8 +176,51 @@ def check(
         "months": present,
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "answers": answers,
+        "movers": movers(answers, drivers, top),
         "inputs": inputs or {},
     }
+
+
+def movers(answers: list, drivers: dict, top: int) -> list:
+    """The accounts that moved most, whatever the thresholds: ranked by the size of the change, then by name. Each has
+    its share of all movement in its currency, in basis points rounded down, and the largest entries of each month."""
+    total: dict = {}
+    for a in answers:
+        total[a["currency"]] = total.get(a["currency"], 0) + abs(a["change_minor"])
+    ranked = sorted(
+        (a for a in answers if a["change_minor"]),
+        key=lambda a: (-abs(a["change_minor"]), str(a["account"]), a["currency"]),
+    )
+    out = []
+    for rank, a in enumerate(ranked[: max(top, 0)], 1):
+        now_lines, before_lines = drivers[(a["account"], a["currency"])]
+
+        def largest(rows: list) -> list:
+            rows = sorted(rows, key=lambda x: (-abs(x["minor"]), x["day"], x["where"]))
+            return [{"where": x["where"], "day": x["day"], "amount_minor": x["minor"]} for x in rows[:DRIVERS]]
+
+        out.append(
+            {
+                "rank": rank,
+                "account": a["account"],
+                "currency": a["currency"],
+                "kind": a["kind"],
+                "amount_minor": a["amount_minor"],
+                "prior_amount_minor": a["prior_amount_minor"],
+                "change_minor": a["change_minor"],
+                "share_bp": abs(a["change_minor"]) * 10000 // total[a["currency"]],
+                "lines": largest(now_lines),
+                "prior_lines": largest(before_lines),
+            }
+        )
+    return out
+
+
+def mover_row(m: dict) -> dict:
+    row = {k: m[k] for k in MOVER_COLUMNS}
+    for key in ("lines", "prior_lines"):
+        row[key] = "; ".join(f"{x['where']} {x['amount_minor']} on {x['day']}" for x in m[key])
+    return row
 
 
 def _why(kind, account, cur, month, against, now, before, change_pct, cited) -> str:
@@ -201,4 +260,11 @@ def summary(result: dict) -> str:
     for a in result["answers"]:
         if a["kind"] in LOOK:
             out.append(f"- {a['kind']}: {a['why']}")
+    if result.get("movers"):
+        out.append("Top movers:")
+        for m in result["movers"]:
+            out.append(
+                f"{m['rank']}. {m['account']}: {money.fmt(m['change_minor'], m['currency'], sign=True)}, "
+                f"{m['share_bp'] / 100:.1f}% of all movement"
+            )
     return "\n".join(out)

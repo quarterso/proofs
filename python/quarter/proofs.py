@@ -574,6 +574,7 @@ def flux(args: list[str]) -> int:
     parser.add_argument("--against", help="the month to compare with, YYYY-MM (default: the month before)")
     parser.add_argument("--pct", type=float, default=10.0, help="flag a change of at least this percent (default 10)")
     parser.add_argument("--min", default="500", help="and of at least this amount, in major units (default 500)")
+    parser.add_argument("--top", type=int, default=5, help="how many top movers to rank, 0 to 50 (default 5)")
     parser.add_argument("--out", help="a new or empty folder for the answers (default: flux next to the first file)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
     try:
@@ -592,6 +593,9 @@ def flux(args: list[str]) -> int:
     if a.pct < 0 or not floor.is_finite() or floor < 0:
         print("quarter: --pct and --min must be zero or more", file=sys.stderr)
         return 2
+    if not 0 <= a.top <= 50:
+        print("quarter: --top must be from 0 to 50", file=sys.stderr)
+        return 2
     try:
         items: list = []
         shas: list[str] = []
@@ -604,7 +608,7 @@ def flux(args: list[str]) -> int:
             items += got
             shas.append(sha)
         try:
-            result = flux_job.check(items, a.month, a.against, a.pct, floor, inputs={"files_sha256": shas})
+            result = flux_job.check(items, a.month, a.against, a.pct, floor, inputs={"files_sha256": shas}, top=a.top)
         except ValueError as e:
             raise Refused(str(e)) from None
         folder = _folder(Path(a.books[0]), a.out, "flux")
@@ -614,6 +618,7 @@ def flux(args: list[str]) -> int:
 
     folder.mkdir(parents=True, exist_ok=True)
     table.write_csv(folder / "answers.csv", [flux_job.csv_row(x) for x in result["answers"]], flux_job.COLUMNS)
+    table.write_csv(folder / "movers.csv", [flux_job.mover_row(x) for x in result["movers"]], flux_job.MOVER_COLUMNS)
     (folder / "answers.jsonl").write_text(
         "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
         encoding="utf-8",
@@ -622,7 +627,10 @@ def flux(args: list[str]) -> int:
         print(json.dumps(result, indent=1, sort_keys=False))
     else:
         print(flux_job.summary(result))
-        print(f"Answers: {folder} (answers.csv and answers.jsonl: every account and the entries behind each change)")
+        print(
+            f"Answers: {folder} (answers.csv and answers.jsonl: every account and the entries behind each change; "
+            "movers.csv: the accounts that moved most)"
+        )
     return 1 if any(result["counts"][k] for k in flux_job.LOOK) else 0
 
 
@@ -745,7 +753,7 @@ def main(args: list[str]) -> int:
             "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
-            "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--out DIR] [--json]\n"
+            "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"
             "       quarter proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]",
             file=sys.stderr,
         )

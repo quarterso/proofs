@@ -6,6 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs flux ... [--top N]`**: which accounts moved most? After the flagged accounts, flux now ranks the
+  top movers (default 5, `--top 0` for none) by the size of their change, flagged or not, each with its share of all
+  movement in its currency (in basis points, rounded down) and the largest entries of both months. The ranking is also
+  written as `movers.csv`. Ties rank by account name, so the same books give the same bytes every run.
+
 - **`quarter proofs anomalies BOOKS... [--days] [--round] [--rare] [--rare-min] [--limit]`**: which ledger entries would an
   auditor ask about? `duplicate` (the same amount to the same account from two entries within 3 days, every line
   compared), `under_limit` (within 2% below an approval limit), `rare_account` (opt-in, lines to an account the ledger
