@@ -47,8 +47,8 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **The same itemized reconciliation report** (and the Payouts report) for `proofs journal`.
 - **A general ledger export holding two months** (or one export per month) for `proofs flux`.
 - **A general ledger export** for `proofs anomalies`.
-- **A general ledger export and a schedule you keep** (a CSV with `account` and `amount` columns) for
-  `proofs schedule`.
+- **A general ledger export and a schedule you keep** (a CSV with `account`, `amount` and `side` or `type`
+  columns) for `proofs schedule`.
 - **A general ledger export with a transaction type and name on each line** for `proofs 1099`, and, if you keep
   one, a CSV of the vendors with a W-9 on file.
 
@@ -146,13 +146,15 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   `--limit`; an entry dated on a weekend; an entry of at least `--round` (default 1,000) in whole thousands (a weak signal
   on its own, listed last: rent and salaries are round too); and, with
   `--rare N` (off by default, as every account is rare on a short ledger), lines to an account used at most N times.
-- **schedule**: `differs`, `not_in_ledger`, `tied`. Does a schedule you keep (prepaids, accruals, fixed assets,
-  deferred revenue) tie to the ledger on `--as-of`? Each account's rows are added up and set against that account's
-  ledger balance on the day: every line dated on or before it, plus its line in `--opening` when the ledger does not
-  begin at zero. A schedule is written in positive numbers, so a positive total ties to a credit balance of the same
-  size and the answer says which side the ledger is on. Lines dated after the day are left out and counted. An
-  account the ledger does not have is `not_in_ledger`, never a zero balance. Nothing is netted or explained away: an
-  account ties or shows its difference whole.
+- **schedule**: `wrong_side`, `differs`, `not_in_ledger`, `tied`. Does a schedule you keep (prepaids, accruals,
+  fixed assets, deferred revenue) tie to the ledger on `--as-of`? The schedule says which side each balance should be
+  on, in a `side` column (debit or credit) or a `type` column (prepaid, asset, fixed asset, accrual, accrued, deferred
+  revenue, liability); a row with neither is refused, since nothing ties until the side is known. Each account's rows
+  are added up and set against that account's ledger balance on the day: every line dated on or before it, plus its
+  line in `--opening` when the ledger does not begin at zero. An account ties only when the ledger holds that amount
+  on that side. A balance on the other side (a prepaid at a credit balance, deferred revenue at a debit balance) is
+  `wrong_side`, listed first, whatever the amounts. Lines dated after the day are left out and counted. An account the
+  ledger does not have is `not_in_ledger`, never a zero balance. Nothing is netted or explained away.
 - **1099**: `no_w9`, `over`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
   which of them are not on your W-9 list (`--w9`, a CSV with a `vendor` or `name` column)? A payment is a ledger entry
   of a paying type (an expense, a check, a bill payment) with a name on it; a bill counts when it is paid. Card and

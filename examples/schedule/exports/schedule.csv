@@ -1,7 +1,8 @@
-account,item,amount
-Prepaid Insurance,Annual policy: one month left,"1,000.00"
-Prepaid Software,Two year licence: sixteen months left,"3,200.00"
-Accrued Expenses,November contractor work not billed,"3,400.00"
-Accrued Expenses,November utilities estimate,650.00
-Accrued Expenses,November legal fees,900.00
-Prepaid Rent,Last month's rent,"2,000.00"
+account,type,item,amount
+Prepaid Insurance,prepaid,Annual policy: one month left,"1,000.00"
+Prepaid Software,prepaid,Two year licence: sixteen months left,"3,200.00"
+Accrued Expenses,accrual,November contractor work not billed,"3,400.00"
+Accrued Expenses,accrual,November utilities estimate,650.00
+Accrued Expenses,accrual,November legal fees,900.00
+Prepaid Rent,prepaid,Last month's rent,"2,000.00"
+Customer Deposits,deferred revenue,Deposit held for a January order,"1,500.00"
