@@ -22,11 +22,13 @@ import io
 import json
 import re
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from quarter import files
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
+from quarter.nickel import flux as flux_job
 from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import journal as journal_job
 from quarter.nickel import payouts as nickel
@@ -559,6 +561,70 @@ def journal(args: list[str]) -> int:
     return 1 if result["counts"]["not_journaled"] else 0
 
 
+def flux(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs flux",
+        description="What changed in the books this month? Each account against another month, with the entries behind it.",
+    )
+    parser.add_argument(
+        "books", nargs="+", help="one or more general ledger exports (CSV) that Quarter Ingest reads as books"
+    )
+    parser.add_argument("--month", help="the month to explain, YYYY-MM (default: the latest month in the books)")
+    parser.add_argument("--against", help="the month to compare with, YYYY-MM (default: the month before)")
+    parser.add_argument("--pct", type=float, default=10.0, help="flag a change of at least this percent (default 10)")
+    parser.add_argument("--min", default="500", help="and of at least this amount, in major units (default 500)")
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: flux next to the first file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    month_re = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+    for flag, value in (("--month", a.month), ("--against", a.against)):
+        if value is not None and not month_re.fullmatch(value):
+            print(f"quarter: {flag} {value}: give a month as YYYY-MM", file=sys.stderr)
+            return 2
+    try:
+        floor = Decimal(a.min)
+    except InvalidOperation:
+        floor = Decimal(-1)
+    if a.pct < 0 or not floor.is_finite() or floor < 0:
+        print("quarter: --pct and --min must be zero or more", file=sys.stderr)
+        return 2
+    try:
+        items: list = []
+        shas: list[str] = []
+        for name in a.books:
+            got, sha = _run(Path(name), None)
+            if not got or any(i.get("kind") != "books" for i in got):
+                raise Refused(
+                    f"{Path(name).name}: not a general ledger export; give the ledger your books software writes"
+                )
+            items += got
+            shas.append(sha)
+        try:
+            result = flux_job.check(items, a.month, a.against, a.pct, floor, inputs={"files_sha256": shas})
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.books[0]), a.out, "flux")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [flux_job.csv_row(x) for x in result["answers"]], flux_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(flux_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every account and the entries behind each change)")
+    return 1 if any(result["counts"][k] for k in flux_job.LOOK) else 0
+
+
 def main(args: list[str]) -> int:
     """Quarter Proofs: one job per subcommand."""
     jobs = {
@@ -570,6 +636,7 @@ def main(args: list[str]) -> int:
         "books-bank": books_bank,
         "ap": ap,
         "journal": journal,
+        "flux": flux,
     }
     if not args or args[0] not in jobs:
         print(
@@ -580,7 +647,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs spend FILE... [--rules FILE] [--month YYYY-MM] [--out DIR] [--json]\n"
             "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
-            "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]",
+            "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
+            "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2

@@ -45,6 +45,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **A general ledger export from your books and the bank's statements of that account** for `proofs books-bank`.
 - **The payment files your bank sent (NACHA)** for `proofs ap`.
 - **The same itemized reconciliation report** (and the Payouts report) for `proofs journal`.
+- **A general ledger export holding two months** (or one export per month) for `proofs flux`.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
@@ -55,6 +56,7 @@ python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month Y
 python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -97,6 +99,11 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   construction and checked before it is written. A payout that is off or not proved gets no entry; it is listed with
   gross to net's reason. Rename accounts with `--account bank="Operating Checking"` (keys: bank, charges, refunds,
   disputes, fees, other). Exit 1 when any payout is not journaled.
+- **flux**: `up`, `down`, `new`, `stopped`, `steady`. What changed in the books this month? Each account's net
+  activity in one month against another (default: the latest month against the one before), flagged when the change
+  is at least `--min` (default 500, in major units) and `--pct` percent (default 10) of the other month's size. Up and
+  down compare size, so more revenue and more expense are both up. Each flagged account cites its ledger entries,
+  largest first. A month with no lines is refused, never read as zero. Exit 1 when any account is flagged.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace. `payouts` also refuses a

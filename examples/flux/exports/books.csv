@@ -1,0 +1,48 @@
+Example Books Co.
+General Ledger
+October - November 2026
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Operating Checking,,,,,,,,
+,10/01/2026,Deposit,,Customer Sales,,Sales,"12,000.00","12,000.00"
+,10/01/2026,Check,1041,Maple Court Properties,,Rent,"-3,500.00","8,500.00"
+,10/03/2026,Expense,,Cloudbox Software,,Software Subscriptions,"-1,200.00","7,300.00"
+,10/15/2026,Bill Payment (Check),BL-1001,Riverbend Design,,Contractors,"-4,000.00","3,300.00"
+,10/20/2026,Expense,,Brightline Ads,,Advertising,-900.00,"2,400.00"
+,10/22/2026,Expense,,Paper Lantern Supply,,Office Supplies,-84.20,"2,315.80"
+,11/01/2026,Deposit,,Customer Sales,,Sales,"12,600.00","14,915.80"
+,11/01/2026,Check,1042,Maple Court Properties,,Rent,"-3,500.00","11,415.80"
+,11/03/2026,Expense,,Cloudbox Software,,Software Subscriptions,"-1,200.00","10,215.80"
+,11/12/2026,Expense,,Tunewave Teams,,Software Subscriptions,"-1,440.00","8,775.80"
+,11/15/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Contractors,"-2,000.00","6,775.80"
+,11/18/2026,Expense,,Skyway Air,,Travel,"-1,850.00","4,925.80"
+,11/22/2026,Expense,,Paper Lantern Supply,,Office Supplies,-120.00,"4,805.80"
+Total for Operating Checking,,,,,,,"$4,805.80",
+Sales,,,,,,,,
+,10/01/2026,Deposit,,Customer Sales,,Operating Checking,"-12,000.00","-12,000.00"
+,11/01/2026,Deposit,,Customer Sales,,Operating Checking,"-12,600.00","-24,600.00"
+Total for Sales,,,,,,,"-$24,600.00",
+Rent,,,,,,,,
+,10/01/2026,Check,1041,Maple Court Properties,,Operating Checking,"3,500.00","3,500.00"
+,11/01/2026,Check,1042,Maple Court Properties,,Operating Checking,"3,500.00","7,000.00"
+Total for Rent,,,,,,,"$7,000.00",
+Software Subscriptions,,,,,,,,
+,10/03/2026,Expense,,Cloudbox Software,,Operating Checking,"1,200.00","1,200.00"
+,11/03/2026,Expense,,Cloudbox Software,,Operating Checking,"1,200.00","2,400.00"
+,11/12/2026,Expense,,Tunewave Teams,,Operating Checking,"1,440.00","3,840.00"
+Total for Software Subscriptions,,,,,,,"$3,840.00",
+Contractors,,,,,,,,
+,10/15/2026,Bill Payment (Check),BL-1001,Riverbend Design,,Operating Checking,"4,000.00","4,000.00"
+,11/15/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Operating Checking,"2,000.00","6,000.00"
+Total for Contractors,,,,,,,"$6,000.00",
+Travel,,,,,,,,
+,11/18/2026,Expense,,Skyway Air,,Operating Checking,"1,850.00","1,850.00"
+Total for Travel,,,,,,,"$1,850.00",
+Advertising,,,,,,,,
+,10/20/2026,Expense,,Brightline Ads,,Operating Checking,900.00,900.00
+Total for Advertising,,,,,,,$900.00,
+Office Supplies,,,,,,,,
+,10/22/2026,Expense,,Paper Lantern Supply,,Operating Checking,84.20,84.20
+,11/22/2026,Expense,,Paper Lantern Supply,,Operating Checking,120.00,204.20
+Total for Office Supplies,,,,,,,$204.20,
+TOTAL,,,,,,,0.00,

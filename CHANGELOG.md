@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs flux BOOKS... [--month] [--against] [--pct] [--min]`**: what changed in the books this month?
+  Each account's net activity in one month against another (flux analysis), from general ledger exports Quarter Ingest
+  reads. An account is `up`, `down`, `new` or `stopped` when the change passes both thresholds (default 10% and 500 in
+  major units), else `steady`. Each flagged account cites its ledger entries, largest first. Several exports can be
+  given; a line in two of them counts once. A month with no lines is refused, never read as zero. Example in
+  `examples/flux/`.
+
 ## 0.3.8 (2026-12-05)
 
 **Fixed: wrong spend answers on some card files in 0.3.5 to 0.3.7.** A card export that writes purchases as positive
