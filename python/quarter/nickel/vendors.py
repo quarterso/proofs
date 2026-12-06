@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Which vendors were paid at or over a threshold in one calendar year, and which of them have no W-9 on your list?
+
+  no_w9      paid at or over the threshold and not on the W-9 list you gave. Listed first.
+  over       paid at or over the threshold (and on the W-9 list, when one was given).
+  under      paid less than the threshold.
+  card_only  every payment to the vendor went by card or through a payment processor, so none is counted.
+
+The books are general ledger exports read by Quarter Ingest 0.3.6 or later (kind books, type ledger_line), where each
+line names who it was with (`party`) and its transaction type. A payment is an entry of a paying type (PAYING) with a
+name on it, dated in the year; its amount is the entry's debit total. Bills, invoices and journal entries are not
+payments: a bill counts when it is paid. This is the cash view the forms use.
+
+Card and processor payments are left out of the total and listed beside it, each with its row. The IRS Instructions
+for Forms 1099-MISC and 1099-NEC say payments made by credit card, debit card or through a third-party network are
+reported by the payment settlement entity on Form 1099-K, not by the payer. An entry is a card payment when its type
+says so (Credit Card Expense) or when it credits an account you name with --card-account or one named like a credit
+card. A debit card payment out of a bank account looks like any other bank payment in a ledger, so it is counted
+unless you name its account.
+
+The threshold is yours to give, in major units: it changed by law and is not baked in here. This check prepares the
+list; it does not decide what is reportable. The ledger does not say whether a vendor is a corporation or whether a
+payment was for services, rent or goods, and vendor refunds are not netted. Amounts stay in minor units. Standard
+library only, Python 3.9 or later.
+"""
+
+from __future__ import annotations
+
+import re
+from decimal import Decimal
+
+from quarter import money
+from quarter.nickel import flux
+
+FORMAT = "quarter-proofs-1099/1"
+KINDS = ("no_w9", "over", "under", "card_only")
+COLUMNS = (
+    "kind",
+    "vendor",
+    "currency",
+    "year",
+    "paid_minor",
+    "payments",
+    "threshold_minor",
+    "excluded_minor",
+    "excluded_payments",
+    "w9",
+    "lines",
+    "excluded_lines",
+    "why",
+)
+# Transaction types that pay a vendor, as QuickBooks and Xero write them, compared without case.
+PAYING = frozenset(
+    {
+        "expense",
+        "check",
+        "cash expense",
+        "bill payment (check)",
+        "bill payment (credit card)",
+        "credit card expense",
+        "spend money",
+        "payable payment",
+        "payable overpayment",
+        "payable prepayment",
+    }
+)
+BASIS = (
+    "IRS Instructions for Forms 1099-MISC and 1099-NEC: payments made by credit card, debit card or through a "
+    "third-party network are reported on Form 1099-K by the payment settlement entity, not by the payer."
+)
+
+
+def key(name: str) -> str:
+    """A vendor name for matching: letters and digits only, lower case, so 'Acme, Inc.' is 'acme inc'."""
+    return " ".join(re.findall(r"[a-z0-9]+", name.casefold()))
+
+
+def _is_card(text: str | None) -> bool:
+    return "credit card" in (text or "").casefold()
+
+
+def check(
+    items: list,
+    year: str,
+    threshold_major: Decimal,
+    w9: list | None = None,
+    card_accounts: list | None = None,
+    inputs: dict | None = None,
+) -> dict:
+    """One answer per vendor and currency. `w9` is the names with a W-9 on file, or None when no list was given.
+    Raises ValueError when the books hold no ledger lines, or none that name who they were with."""
+    lines = flux.lines(items)
+    if not lines:
+        raise ValueError("the books have no ledger lines")
+    who: dict = {}
+    for i in items:
+        rec = i.get("record") or {}
+        if rec.get("type") == "ledger_line" and rec.get("entry") is not None:
+            who.setdefault(
+                (i.get("file") or "books", str(rec["entry"])), (rec.get("party"), rec.get("transaction_type"))
+            )
+    if not any(kind for _, kind in who.values()):
+        raise ValueError(
+            "no ledger line names its transaction type; read the books with Quarter Ingest 0.3.6 or newer, "
+            "from a general ledger export that has a transaction type column"
+        )
+    cards = {a.casefold() for a in card_accounts or []}
+    on_file = None if w9 is None else {key(n) for n in w9 if key(n)}
+
+    entries: dict = {}
+    for ln in lines:
+        entries.setdefault((ln["file"], ln["entry"]), []).append(ln)
+
+    vendors: dict = {}
+    not_counted: dict = {}
+    undated = 0
+    for (file, entry), group in sorted(entries.items()):
+        party, kind = who.get((file, entry), (None, None))
+        if (kind or "").casefold() not in PAYING:
+            if party and kind:
+                not_counted[kind] = not_counted.get(kind, 0) + 1
+            continue
+        if not party or not key(party):
+            continue
+        day = group[0]["day"]
+        if len(day) != 10:
+            undated += 1
+            continue
+        if day[:4] != year:
+            continue
+        cur = group[0]["currency"]
+        paid = sum(ln["minor"] for ln in group if ln["minor"] > 0)
+        if paid == 0:
+            continue
+        credited = [ln for ln in group if ln["minor"] < 0]
+        card = _is_card(kind) or any(
+            _is_card(ln["account"]) or str(ln["account"]).casefold() in cards for ln in credited
+        )
+        cited = min(group, key=lambda ln: (ln["line"] is None, ln["line"] or 0))
+        where = f"{file}:{cited['line']}" if cited["line"] is not None else f"{file} entry {entry}"
+        v = vendors.setdefault((key(party), cur), {"names": set(), "paid": [], "excluded": []})
+        v["names"].add(party)
+        v["excluded" if card else "paid"].append((day, where, paid))
+
+    answers = []
+    for (vkey, cur), v in vendors.items():
+        limit = money.to_minor(threshold_major, cur)
+        paid = sum(m for _, _, m in v["paid"])
+        excluded = sum(m for _, _, m in v["excluded"])
+        over = bool(v["paid"]) and paid >= limit
+        state = "not_checked" if on_file is None else "on_file" if vkey in on_file else "missing"
+        if not v["paid"]:
+            kind = "card_only"
+        elif over and state == "missing":
+            kind = "no_w9"
+        else:
+            kind = "over" if over else "under"
+        f = money.fmt
+        why = f"Paid {f(paid, cur)} in {year} in {len(v['paid'])} payment(s), " + (
+            f"at or over {f(limit, cur)}." if over else f"under {f(limit, cur)}."
+        )
+        if kind == "card_only":
+            why = f"Every payment in {year} went by card or through a processor, so none is counted."
+        if v["excluded"]:
+            why += f" {len(v['excluded'])} card or processor payment(s) of {f(excluded, cur)} left out."
+        if kind == "no_w9":
+            why += " No W-9 on the list."
+        answers.append(
+            {
+                "kind": kind,
+                "vendor": min(v["names"]),
+                "currency": cur,
+                "year": year,
+                "paid_minor": paid,
+                "payments": len(v["paid"]),
+                "threshold_minor": limit,
+                "excluded_minor": excluded,
+                "excluded_payments": len(v["excluded"]),
+                "w9": state,
+                "lines": [w for _, w, _ in sorted(v["paid"])],
+                "excluded_lines": [w for _, w, _ in sorted(v["excluded"])],
+                "why": why,
+            }
+        )
+    answers.sort(key=lambda a: (KINDS.index(a["kind"]), -a["paid_minor"], a["vendor"], a["currency"]))
+    return {
+        "format": FORMAT,
+        "year": year,
+        "threshold": str(threshold_major),
+        "w9_list": on_file is not None,
+        "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
+        "undated_payments": undated,
+        "types_not_counted": dict(sorted(not_counted.items())),
+        "basis": BASIS,
+        "answers": answers,
+        "inputs": inputs or {},
+    }
+
+
+def csv_row(a: dict) -> dict:
+    return {k: " ".join(a[k]) if isinstance(a[k], list) else a[k] for k in COLUMNS}
+
+
+def summary(result: dict) -> str:
+    c = result["counts"]
+    head = (
+        f"Vendors paid in {result['year']}, threshold {result['threshold']}: {c['over'] + c['no_w9']} at or over"
+        + (f" ({c['no_w9']} with no W-9 on the list)" if result["w9_list"] else " (no W-9 list given)")
+        + f", {c['under']} under, {c['card_only']} paid only by card or processor."
+    )
+    out = [head]
+    out += [
+        f"- {a['kind'].replace('_', ' ')}: {a['vendor']}: {a['why']}" for a in result["answers"] if a["kind"] != "under"
+    ]
+    if result["undated_payments"]:
+        out.append(f"- {result['undated_payments']} payment(s) with no date were not counted in any year.")
+    if result["types_not_counted"]:
+        shown = ", ".join(f"{k} ({n})" for k, n in result["types_not_counted"].items())
+        out.append(f"- Not payments, so not counted: {shown}.")
+    out.append(f"- {result['basis']}")
+    out.append("- This prepares the list. It does not decide what is reportable.")
+    return "\n".join(out)

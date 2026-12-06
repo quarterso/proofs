@@ -39,6 +39,7 @@ from quarter.nickel import recurring as recurring_job
 from quarter.nickel import spend as spend_job
 from quarter.nickel import table, webhooks
 from quarter.nickel import tie_out as tie_job
+from quarter.nickel import vendors as vendors_job
 
 NEEDS_A_LOOK = ("late", "short", "over", "missing", "not_proved", "failed")
 HINT_PAYOUTS = (
@@ -943,6 +944,92 @@ def anomalies(args: list[str]) -> int:
     return 1 if result["answers"] else 0
 
 
+def _w9_names(path: Path) -> list[str]:
+    """The vendor names in a W-9 list: a CSV you keep, with a header naming a `vendor` (or `name`) column."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            rows = list(csv.reader(fh))
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise Refused(f"{path.name}: cannot read the W-9 list as a CSV ({e})") from None
+    head = [c.strip().casefold() for c in rows[0]] if rows else []
+    col = next((head.index(c) for c in ("vendor", "name") if c in head), None)
+    if col is None:
+        raise Refused(f"{path.name}: the W-9 list needs a header row with a `vendor` or `name` column")
+    return [r[col].strip() for r in rows[1:] if len(r) > col and r[col].strip()]
+
+
+def vendors_1099(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs 1099",
+        description="Which vendors were paid at or over the threshold this year, and which have no W-9 on your list?",
+    )
+    parser.add_argument(
+        "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"
+    )
+    parser.add_argument("--year", required=True, help="the calendar year, YYYY")
+    parser.add_argument(
+        "--threshold",
+        required=True,
+        help="the reporting threshold in major units; it is set by law and changes, so it is yours to give",
+    )
+    parser.add_argument("--w9", help="a CSV of the vendors with a W-9 on file, with a `vendor` or `name` column")
+    parser.add_argument(
+        "--card-account",
+        action="append",
+        default=[],
+        help="an account in your books that pays by card or through a payment processor; repeat for more",
+    )
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: 1099 next to the first file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    if not re.fullmatch(r"\d{4}", a.year):
+        print(f"quarter: --year {a.year}: give a calendar year, YYYY", file=sys.stderr)
+        return 2
+    try:
+        threshold = Decimal(a.threshold)
+    except InvalidOperation:
+        threshold = Decimal(-1)
+    if not threshold.is_finite() or threshold <= 0:
+        print(f"quarter: --threshold {a.threshold}: give an amount above zero", file=sys.stderr)
+        return 2
+    try:
+        items: list = []
+        shas: list[str] = []
+        for name in a.books:
+            got, sha = _ledger(Path(name))
+            items += got
+            shas.append(sha)
+        inputs = {"files_sha256": shas}
+        names = None
+        if a.w9:
+            names = _w9_names(Path(a.w9))
+            inputs["w9_sha256"] = hashlib.sha256(Path(a.w9).read_bytes()).hexdigest()
+        try:
+            result = vendors_job.check(items, a.year, threshold, names, a.card_account, inputs)
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.books[0]), a.out, "1099")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [vendors_job.csv_row(x) for x in result["answers"]], vendors_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(vendors_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every vendor, with the rows behind its total)")
+    return 1 if result["counts"]["over"] + result["counts"]["no_w9"] else 0
+
+
 def main(args: list[str]) -> int:
     """Quarter Proofs: one job per subcommand."""
     jobs = {
@@ -959,6 +1046,7 @@ def main(args: list[str]) -> int:
         "journal": journal,
         "flux": flux,
         "anomalies": anomalies,
+        "1099": vendors_1099,
     }
     if not args or args[0] not in jobs:
         print(
@@ -974,7 +1062,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
             "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"
-            "       quarter proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]",
+            "       quarter proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]\n"
+            "       quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2

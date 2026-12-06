@@ -47,6 +47,8 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **The same itemized reconciliation report** (and the Payouts report) for `proofs journal`.
 - **A general ledger export holding two months** (or one export per month) for `proofs flux`.
 - **A general ledger export** for `proofs anomalies`.
+- **A general ledger export with a transaction type and name on each line** for `proofs 1099`, and, if you keep
+  one, a CSV of the vendors with a W-9 on file.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
@@ -62,6 +64,7 @@ python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -140,6 +143,16 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   `--limit`; an entry dated on a weekend; an entry of at least `--round` (default 1,000) in whole thousands (a weak signal
   on its own, listed last: rent and salaries are round too); and, with
   `--rare N` (off by default, as every account is rare on a short ledger), lines to an account used at most N times.
+- **1099**: `no_w9`, `over`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
+  which of them are not on your W-9 list (`--w9`, a CSV with a `vendor` or `name` column)? A payment is a ledger entry
+  of a paying type (an expense, a check, a bill payment) with a name on it; a bill counts when it is paid. Card and
+  processor payments are left out of the total and listed with their rows: the IRS Instructions for Forms 1099-MISC
+  and 1099-NEC say the payment settlement entity reports those on Form 1099-K. An entry is a card payment when its
+  type says so, when it credits an account named like a credit card, or one you name with `--card-account`. The
+  threshold is yours to give; it is set by law and has changed. This prepares the list and does not decide what is
+  reportable: the ledger does not say whether a vendor is a corporation or what a payment was for, a debit card
+  payment out of a bank account is counted unless you name its account, and vendor refunds are not netted. Needs
+  Quarter Ingest 0.3.6 or newer.
   Duplicates compare every line within an account, so a repeated line inside a larger entry is found; the other checks
   judge an entry by its largest line, so the two sides of one transaction are one answer. Nothing is called
   wrong: each answer is a question, with the entries cited. Exit 1 when there is anything to ask about.
