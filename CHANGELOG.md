@@ -6,6 +6,9 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **Reads through Quarter Ingest v0.3.5** (was v0.3.4; same contract and schema hash), which reads a trial balance as
+  records and gives every ledger line the row it came from.
+
 - **`quarter proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N]`**: did the bank feed drop out, or post
   entries twice? `gap` is a stretch of at least `--gap` business days (default 3) with no books line of the account
   while the bank shows lines nobody booked, one answer per stretch with the money in and out kept apart and every bank
