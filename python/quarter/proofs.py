@@ -26,6 +26,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from quarter import files
+from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
 from quarter.nickel import flux as flux_job
@@ -625,6 +626,101 @@ def flux(args: list[str]) -> int:
     return 1 if any(result["counts"][k] for k in flux_job.LOOK) else 0
 
 
+def anomalies(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs anomalies",
+        description="Which ledger entries would an auditor ask about? Duplicates, round amounts, weekend dates, rarely used accounts, amounts just under a limit.",
+    )
+    parser.add_argument(
+        "books", nargs="+", help="one or more general ledger exports (CSV or .xlsx) that Quarter Ingest reads as books"
+    )
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=3,
+        help="days within which the same amount to the same account is a duplicate (default 3)",
+    )
+    parser.add_argument(
+        "--round",
+        default="1000",
+        help="an entry in whole thousands of at least this much is round (default 1000); a weak signal on its own, listed last",
+    )
+    parser.add_argument(
+        "--rare",
+        type=int,
+        default=0,
+        help="flag lines to an account used at most this many times (off by default; on a year's ledger try 2)",
+    )
+    parser.add_argument(
+        "--rare-min", default="500", help="and a line to it of at least this much is flagged (default 500)"
+    )
+    parser.add_argument("--limit", help="an approval limit: entries within 2%% below it are flagged")
+    parser.add_argument(
+        "--out", help="a new or empty folder for the answers (default: anomalies next to the first file)"
+    )
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    amounts = {}
+    for flag, value in (("--round", a.round), ("--rare-min", a.rare_min), ("--limit", a.limit)):
+        if value is None:
+            continue
+        try:
+            amounts[flag] = Decimal(value)
+        except InvalidOperation:
+            amounts[flag] = Decimal(-1)
+        if not amounts[flag].is_finite() or amounts[flag] < 0:
+            print(f"quarter: {flag} {value}: give an amount of zero or more", file=sys.stderr)
+            return 2
+    if a.days < 0 or a.rare < 0:
+        print("quarter: --days and --rare must be zero or more", file=sys.stderr)
+        return 2
+    try:
+        items: list = []
+        shas: list[str] = []
+        for name in a.books:
+            got, sha = _run(Path(name), None)
+            if not got or any(i.get("kind") != "books" for i in got):
+                raise Refused(
+                    f"{Path(name).name}: not a general ledger export; give the ledger your books software writes"
+                )
+            items += got
+            shas.append(sha)
+        try:
+            result = anomalies_job.check(
+                items,
+                days=a.days,
+                round_major=amounts["--round"],
+                rare=a.rare,
+                rare_major=amounts["--rare-min"],
+                limit_major=amounts.get("--limit"),
+                inputs={"files_sha256": shas},
+            )
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.books[0]), a.out, "anomalies")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(
+        folder / "answers.csv", [anomalies_job.csv_row(x) for x in result["answers"]], anomalies_job.COLUMNS
+    )
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(anomalies_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every entry to ask about, and why)")
+    return 1 if result["answers"] else 0
+
+
 def main(args: list[str]) -> int:
     """Quarter Proofs: one job per subcommand."""
     jobs = {
@@ -637,6 +733,7 @@ def main(args: list[str]) -> int:
         "ap": ap,
         "journal": journal,
         "flux": flux,
+        "anomalies": anomalies,
     }
     if not args or args[0] not in jobs:
         print(
@@ -648,7 +745,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
-            "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--out DIR] [--json]",
+            "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--out DIR] [--json]\n"
+            "       quarter proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2
