@@ -6,18 +6,28 @@
                   are shown together and never tied: one over and the other under by the same amount would hide.
   not_mapped      the register has a component the map gives no account for. Never assumed to tie.
   not_in_ledger   the map names an account the ledger has no line for. Never read as zero.
-  tied            the register's total is what the ledger posted, to the cent.
+  tied_on_side    the register's total is what the ledger posted to the component's side, and the account also has
+                  lines on the other side in the period. Not a tie: wages posted and then reversed in full would
+                  look the same. Both totals are shown.
+  tied            the register's total is what the ledger posted, to the cent, with nothing on the other side (or
+                  only payments the map says to expect, in a liability account).
 
 Three files. The books are general ledger exports read by Quarter Ingest (kind books, type ledger_line). The register
 is a CSV you keep or export from your payroll service: one row per pay run, with a `pay_date` column, optionally a
 `period_end` column, and one column per component (gross, employee_taxes, employer_taxes, net, and any others). The
 map is a CSV you write once: `component,account,side`, saying which ledger account each component posts to and on
-which side (debit or credit). Nothing here guesses an account or a side.
+which side (debit or credit). Nothing here guesses an account or a side. A liability is paid down in the normal run
+of things, so the map may add `other_side` = `payments` on a credit component: debits to that account are then
+expected, still shown, and no longer stop the tie. An expense (debit) component can never have that waiver.
 
 A component ties to the lines on ITS side of its account in the period: the debits for a debit component, the credits
 for a credit one. Lines on the other side (a tax payment out of a liability account, a reversal in an expense
-account) are counted and shown beside it and never netted in: a total that ties only after netting is not a tie. So
-employee withholding and employer taxes tie as two answers, each to its own account.
+account) are counted and shown beside it and never netted in: a total that ties only after netting is not a tie. And
+a total that ties while something sits on the other side is `tied_on_side`, not `tied`. So employee withholding and
+employer taxes tie as two answers, each to its own account.
+
+Every amount in the register must be written, with no more decimals than its currency has: a blank is not a zero
+(write 0), and 1000.004 is not 1000.00. Either is refused with its row and column.
 
 A pay run belongs to the period by one date, the pay date unless you say --by period_end. Runs whose date falls
 outside --from and --to are left out and counted; a run with no such date is refused. Ledger lines are placed by their
@@ -31,7 +41,8 @@ from quarter import money
 from quarter.nickel import flux
 
 FORMAT = "quarter-proofs-payroll/1"
-KINDS = ("differs", "not_separable", "not_mapped", "not_in_ledger", "tied")
+KINDS = ("differs", "not_separable", "not_mapped", "not_in_ledger", "tied_on_side", "tied")
+WAIVERS = ("payments",)
 SIDES = ("debit", "credit")
 BY = ("pay_date", "period_end")
 COLUMNS = (
@@ -77,12 +88,21 @@ def check(
     if not lines:
         raise ValueError("the books have no ledger lines")
     target: dict = {}
+    waived: set = set()
     for m in mapping:
         if m["side"] not in SIDES:
             raise ValueError(f"the map gives {m['component']} no side; write debit or credit")
         if m["component"] in target:
             raise ValueError(f"the map names {m['component']} twice; a component posts to one account")
+        waiver = m.get("other_side") or None
+        if waiver is not None and (waiver not in WAIVERS or m["side"] != "credit"):
+            raise ValueError(
+                f"the map's other_side for {m['component']} must be blank, or `payments` on a credit component; an "
+                "expense is never waived"
+            )
         target[m["component"]] = (m["account"], m["side"])
+        if waiver:
+            waived.add(m["component"])
     inside, outside = [], []
     for r in runs:
         day = r.get(by)
@@ -105,13 +125,25 @@ def check(
     for c in components:
         groups.setdefault(target.get(c), []).append(c)
 
+    def minor(r: dict, c: str, cur: str) -> int:
+        value = r["amounts"].get(c)
+        if value is None:
+            raise ValueError(f"{register_name} line {r['line']}: no {c} amount; a blank is not a zero, write 0")
+        places = money.exponent(cur)
+        if value != round(value, places):
+            raise ValueError(
+                f"{register_name} line {r['line']}: the {c} amount {value} has more than {places} decimal(s), "
+                f"which {cur} does not have"
+            )
+        return money.to_minor(value, cur)
+
     f = money.fmt
     answers = []
     for where, names in groups.items():
         rows = [f"{register_name}:{r['line']}" for r in inside]
         if where is None:
             for c in names:
-                total = sum(money.to_minor(r["amounts"].get(c, 0), "USD") for r in inside)
+                total = sum(minor(r, c, "USD") for r in inside)
                 why = f"The map gives no account for {c}. A component with no account is never assumed to tie."
                 answers.append(_answer("not_mapped", c, None, None, "USD", total, None, len(inside), rows, why))
             continue
@@ -119,7 +151,7 @@ def check(
         own = by_account.get(account, [])
         currencies = sorted({ln["currency"] for ln in own})
         cur = currencies[0] if len(currencies) == 1 else "USD"
-        stated = sum(money.to_minor(r["amounts"].get(c, 0), cur) for r in inside for c in names)
+        stated = sum(minor(r, c, cur) for r in inside for c in names)
         label = " + ".join(names)
         if len(currencies) != 1:
             why = (
@@ -145,6 +177,8 @@ def check(
             why += " One account on one side holds them all, so the ledger cannot tie each on its own."
         elif difference or loose:
             kind = "differs"
+        elif other and names[0] not in waived:
+            kind = "tied_on_side"
         else:
             kind = "tied"
         if difference:
@@ -159,6 +193,10 @@ def check(
                 f" {len(other)} line(s) on the other side, {f(abs(sum(ln['minor'] for ln in other)), cur)} in all, "
                 "are shown apart and not netted in."
             )
+            if kind == "tied_on_side":
+                why += " With lines on the other side this is not a tie: a posting reversed in full looks the same."
+            elif kind == "tied":
+                why += " The map says payments out of this account are expected."
         a = _answer(kind, label, account, side, cur, stated, posted, len(inside), rows, why)
         cited = sorted(mine, key=lambda ln: (-abs(ln["minor"]), ln["day"], ln["file"], ln["line"] or 0))
         a.update(
@@ -217,8 +255,9 @@ def summary(result: dict) -> str:
     c = result["counts"]
     head = (
         f"Payroll register against the ledger, {result['from']} to {result['to']} by {result['by'].replace('_', ' ')}: "
-        f"{result['runs']} run(s); {c['tied']} component(s) tie, {c['differs']} differ, {c['not_separable']} not "
-        f"separable, {c['not_mapped']} not mapped, {c['not_in_ledger']} not in the ledger."
+        f"{result['runs']} run(s); {c['tied']} component(s) tie, {c['tied_on_side']} tie on one side only, "
+        f"{c['differs']} differ, {c['not_separable']} not separable, {c['not_mapped']} not mapped, "
+        f"{c['not_in_ledger']} not in the ledger."
     )
     out = [head]
     out += [f"- {a['kind'].replace('_', ' ')}: {a['component']}: {a['why']}" for a in result["answers"]]

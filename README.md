@@ -48,7 +48,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **A general ledger export holding two months** (or one export per month) for `proofs flux`.
 - **A general ledger export** for `proofs anomalies`.
 - **A general ledger export, a payroll register and a map** for `proofs payroll`: the register is a CSV with one
-  row per pay run, the map a CSV of `component,account,side`.
+  row per pay run, the map a CSV of `component,account,side` and, if you want, `other_side`.
 - **A general ledger export and a schedule you keep** (a CSV with `account`, `amount` and `side` or `type`
   columns) for `proofs schedule`.
 - **A general ledger export with a transaction type and name on each line** for `proofs 1099`, and, if you keep
@@ -158,12 +158,16 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   on that side. A balance on the other side (a prepaid at a credit balance, deferred revenue at a debit balance) is
   `wrong_side`, listed first, whatever the amounts. Lines dated after the day are left out and counted. An account the
   ledger does not have is `not_in_ledger`, never a zero balance. Nothing is netted or explained away.
-- **payroll**: `differs`, `not_separable`, `not_mapped`, `not_in_ledger`, `tied`. Does the payroll register tie to
+- **payroll**: `differs`, `not_separable`, `not_mapped`, `not_in_ledger`, `tied_on_side`, `tied`. Does the payroll register tie to
   the ledger? The register has one row per pay run with a `pay_date`, optionally a `period_end`, and a column per
   component (gross, employee_taxes, employer_taxes, net, any others). The map says which account and side each
   component posts to; nothing is guessed. Each component is one answer and ties to the lines on its own side of its
   account in the period. Lines on the other side (a tax deposit, a reversal) are counted and shown, never netted in:
-  a total that ties only after netting is not a tie. Two components mapped to one account on one side are
+  a total that ties only after netting is not a tie. And a total that ties while lines sit on the other side is
+  `tied_on_side`, never `tied`, since wages posted and reversed in full would look the same. A liability is paid
+  down in the normal run of things, so the map may say `other_side` = `payments` on a credit component; an expense
+  never gets that. Every register amount must be written (a blank is not a zero) with no more decimals than its
+  currency has; either is refused with its row and column. Two components mapped to one account on one side are
   `not_separable` and never tied, since one over and one under would hide. A run belongs to the period by its pay
   date, or by `--by period_end`; runs outside are left out and counted, and a run with no such date is refused. A
   ledger line with no date on a component's side stops that component tying.

@@ -1105,8 +1105,10 @@ def _payroll_register(path: Path) -> list[dict]:
             digits = text.replace("$", "").replace(",", "").replace(" ", "")
             if digits.startswith("(") and digits.endswith(")"):
                 digits = "-" + digits[1:-1]
+            if not digits:
+                raise Refused(f"{path.name} line {n}: the {name} amount is blank; a blank is not a zero, write 0")
             try:
-                value = Decimal(digits or "0")
+                value = Decimal(digits)
             except InvalidOperation:
                 value = Decimal("nan")
             if not value.is_finite():
@@ -1117,7 +1119,8 @@ def _payroll_register(path: Path) -> list[dict]:
 
 
 def _payroll_map(path: Path) -> list[dict]:
-    """Which account and side each register component posts to: a CSV with `component`, `account` and `side` columns."""
+    """Which account and side each register component posts to: a CSV with `component`, `account` and `side` columns,
+    and optionally `other_side` (blank, or `payments` on a credit component whose account is paid down)."""
     head, rows = _csv_rows(path, "the payroll map")
     if any(c not in head for c in ("component", "account", "side")):
         raise Refused(f"{path.name}: the payroll map needs `component`, `account` and `side` columns")
@@ -1128,6 +1131,9 @@ def _payroll_map(path: Path) -> list[dict]:
             continue
         got = {c: (row[i].strip() if len(row) > i else "") for c, i in at.items()}
         got["component"], got["side"] = got["component"].casefold(), got["side"].casefold()
+        at_waiver = head.index("other_side") if "other_side" in head else None
+        waiver = row[at_waiver].strip().casefold() if at_waiver is not None and len(row) > at_waiver else ""
+        got["other_side"] = waiver or None
         if not got["component"] or not got["account"] or got["side"] not in payroll_job.SIDES:
             raise Refused(f"{path.name} line {n}: needs a component, an account and a side (debit or credit)")
         out.append(got)

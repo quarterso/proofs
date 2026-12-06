@@ -84,11 +84,6 @@ class EachOnItsOwn(unittest.TestCase):
         self.assertEqual((a["other_side_lines"], a["other_side_minor"]), (1, 10000))
         self.assertIn("not netted in", a["why"])
 
-    def test_a_tax_deposit_out_of_the_liability_does_not_stop_the_withholding_tying(self):
-        books = [*posted("2026-11-13", "a"), line(HELD, "2026-11-20", 22000, "dep")]
-        a = by(check(books, [run("2026-11-13")]))["employee_taxes"]
-        self.assertEqual((a["kind"], a["ledger_minor"], a["other_side_minor"]), ("tied", 22000, 22000))
-
     def test_a_component_on_the_wrong_side_of_its_account_does_not_tie(self):
         books = posted("2026-11-13", "a")
         books[2]["record"]["amount_minor"] = 22000  # withholding debited where it should be credited
@@ -143,7 +138,8 @@ class EmployerAndEmployeeTaxes(unittest.TestCase):
         ]
         books = [line("Clearing", "2026-11-13", 100000, "a"), line("Clearing", "2026-11-13", -78000, "b")]
         r = check(books, [run("2026-11-13")], mapping)
-        self.assertEqual((by(r)["gross"]["kind"], by(r)["net"]["kind"]), ("tied", "tied"))
+        # each side has the other component on its other side, so neither can be called tied
+        self.assertEqual((by(r)["gross"]["kind"], by(r)["net"]["kind"]), ("tied_on_side", "tied_on_side"))
 
 
 class WhichMonth(unittest.TestCase):
@@ -226,7 +222,10 @@ class Files(unittest.TestCase):
             reg.write_text(
                 'Pay_Date,Period_End,Gross,Net\n11/13/2026,2026-11-08,"$1,000.00",(5.00)\n,,,\n', encoding="utf-8"
             )
-            mp.write_text("Component,Account,Side\nGross,Wages Expense,Debit\n", encoding="utf-8")
+            mp.write_text(
+                "Component,Account,Side,Other_Side\nGross,Wages Expense,Debit,\nNet,Clearing,Credit,Payments\nTax,Due,credit\n",
+                encoding="utf-8",
+            )
             self.assertEqual(
                 proofs._payroll_register(reg),
                 [
@@ -239,7 +238,12 @@ class Files(unittest.TestCase):
                 ],
             )
             self.assertEqual(
-                proofs._payroll_map(mp), [{"component": "gross", "account": "Wages Expense", "side": "debit"}]
+                proofs._payroll_map(mp),
+                [
+                    {"component": "gross", "account": "Wages Expense", "side": "debit", "other_side": None},
+                    {"component": "net", "account": "Clearing", "side": "credit", "other_side": "payments"},
+                    {"component": "tax", "account": "Due", "side": "credit", "other_side": None},
+                ],
             )
 
     def test_bad_files_are_refused_with_the_line(self):
@@ -252,6 +256,11 @@ class Files(unittest.TestCase):
                 proofs._payroll_register,
             ),
             "twice.csv": ("pay_date,gross,gross\n2026-11-13,1,1\n", "each named once", proofs._payroll_register),
+            "blank.csv": (
+                "pay_date,gross,net\n2026-11-13,,5\n",
+                "line 2: the gross amount is blank",
+                proofs._payroll_register,
+            ),
             "noside.csv": (
                 "component,account\ngross,Wages\n",
                 "`component`, `account` and `side`",
@@ -271,6 +280,83 @@ class Files(unittest.TestCase):
         for args in (ok[:5], ok[:3] + ok[5:], [*ok[:7], "--to", "2026-11-31"], [*ok, "--by", "week"]):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(proofs.main(["payroll", *args]), 2, args)
+
+
+def waive(component, waiver="payments"):
+    return [dict(m, other_side=waiver) if m["component"] == component else m for m in MAP]
+
+
+class OtherSide(unittest.TestCase):
+    def test_a_posting_reversed_in_full_is_tied_on_side_never_tied(self):
+        # wages debited 1,000.00 and credited 1,000.00: the debit side equals the register and the books carry zero.
+        books = [*posted("2026-11-13", "a"), line(WAGES, "2026-11-20", -100000, "rev")]
+        r = check(books, [run("2026-11-13")])
+        a = by(r)["gross"]
+        self.assertEqual(
+            (a["kind"], a["ledger_minor"], a["other_side_minor"], a["difference_minor"]),
+            ("tied_on_side", 100000, 100000, 0),
+        )
+        self.assertIn("not a tie", a["why"])
+        self.assertEqual((r["counts"]["tied_on_side"], r["counts"]["tied"]), (1, 3))
+        self.assertTrue(a["cited_lines"])
+        self.assertIn("1 tie on one side only", payroll.summary(r))
+
+    def test_a_partial_reversal_that_leaves_the_side_equal_is_tied_on_side(self):
+        books = [*posted("2026-11-13", "a"), line(WAGES, "2026-11-20", -1, "rev")]
+        self.assertEqual(by(check(books, [run("2026-11-13")]))["gross"]["kind"], "tied_on_side")
+
+    def test_a_liability_paid_down_is_tied_on_side_until_the_map_says_payments_are_expected(self):
+        books = [*posted("2026-11-13", "a"), line(HELD, "2026-11-20", 22000, "dep")]
+        a = by(check(books, [run("2026-11-13")]))["employee_taxes"]
+        self.assertEqual((a["kind"], a["ledger_minor"], a["other_side_minor"]), ("tied_on_side", 22000, 22000))
+        a = by(check(books, [run("2026-11-13")], waive("employee_taxes")))["employee_taxes"]
+        self.assertEqual((a["kind"], a["other_side_lines"], a["other_side_minor"]), ("tied", 1, 22000))
+        self.assertIn("payments out of this account are expected", a["why"])
+
+    def test_the_waiver_never_hides_a_difference(self):
+        books = [*posted("2026-11-13", "a", held=22100), line(HELD, "2026-11-20", 22000, "dep")]
+        a = by(check(books, [run("2026-11-13")], waive("employee_taxes")))["employee_taxes"]
+        self.assertEqual((a["kind"], a["difference_minor"]), ("differs", 100))
+
+    def test_the_waiver_on_an_expense_or_an_unknown_waiver_is_refused(self):
+        books, runs = posted("2026-11-13", "a"), [run("2026-11-13")]
+        for mapping in (waive("gross"), waive("employer_taxes"), waive("employee_taxes", "any")):
+            with self.assertRaisesRegex(ValueError, "an expense is never waived"):
+                check(books, runs, mapping)
+
+    def test_only_tied_counts_as_tied_for_the_exit(self):
+        books = [*posted("2026-11-13", "a"), line(WAGES, "2026-11-20", -100000, "rev")]
+        r = check(books, [run("2026-11-13")])
+        self.assertLess(r["counts"]["tied"], len(r["answers"]))
+
+
+class Amounts(unittest.TestCase):
+    def test_more_decimals_than_the_currency_has_are_refused_not_rounded_to_a_tie(self):
+        with self.assertRaisesRegex(ValueError, "line 2: the gross amount 1000.004 has more than 2 decimal"):
+            check(posted("2026-11-13", "a"), [run("2026-11-13", gross="1000.004")])
+        same = by(check(posted("2026-11-13", "a"), [run("2026-11-13", gross="1000.0000")]))
+        self.assertEqual(same["gross"]["kind"], "tied")
+
+    def test_a_currency_with_no_decimals_refuses_cents(self):
+        mapping = [{"component": "gross", "account": WAGES, "side": "debit"}]
+        books = [line(WAGES, "2026-11-13", 1000, "a", currency="JPY")]
+        one = {"line": 2, "pay_date": "2026-11-13", "period_end": None, "amounts": {"gross": Decimal(1000)}}
+        self.assertEqual(by(check(books, [one], mapping))["gross"]["kind"], "tied")
+        half = {**one, "amounts": {"gross": Decimal("1000.5")}}
+        with self.assertRaisesRegex(ValueError, "more than 0 decimal"):
+            check(books, [half], mapping)
+
+    def test_a_run_missing_a_component_is_refused_a_blank_is_not_a_zero(self):
+        short = run("2026-11-27", 3)
+        del short["amounts"]["gross"]
+        with self.assertRaisesRegex(ValueError, "line 3: no gross amount; a blank is not a zero"):
+            check(posted("2026-11-13", "a"), [run("2026-11-13"), short])
+
+    def test_a_component_written_as_zero_with_nothing_on_its_side_ties_at_zero(self):
+        mapping = [*MAP, {"component": "bonus", "account": "Bonus Expense", "side": "debit"}]
+        books = [*posted("2026-11-13", "a"), line("Bonus Expense", "2026-10-13", 500, "old")]
+        a = by(check(books, [run("2026-11-13", bonus="0")], mapping))["bonus"]
+        self.assertEqual((a["kind"], a["register_minor"], a["ledger_minor"]), ("tied", 0, 0))
 
 
 if __name__ == "__main__":
