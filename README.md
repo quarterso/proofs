@@ -46,6 +46,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **The payment files your bank sent (NACHA)** for `proofs ap`.
 - **The same itemized reconciliation report** (and the Payouts report) for `proofs journal`.
 - **A general ledger export holding two months** (or one export per month) for `proofs flux`.
+- **A general ledger export** for `proofs anomalies`.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
@@ -57,6 +58,7 @@ python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME
 python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -105,6 +107,12 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   down compare size, so more revenue and more expense are both up. `flipped` is activity that changed sign (+5,000
   then -5,000), flagged on `--min` alone. Each flagged account cites its ledger entries,
   largest first. A month with no lines is refused, never read as zero. Exit 1 when any account is flagged.
+- **anomalies**: `duplicate`, `under_limit`, `rare_account`, `round`, `weekend`. Which ledger entries would an auditor
+  ask about? The same amount to the same account from two entries within `--days` (default 3); an entry within 2% below
+  `--limit`; an entry of at least `--round` (default 1,000) in whole thousands; an entry dated on a weekend; and, with
+  `--rare N` (off by default, as every account is rare on a short ledger), lines to an account used at most N times.
+  Each entry is judged by its largest line, so the two sides of one transaction are one answer. Nothing is called
+  wrong: each answer is a question, with the entries cited. Exit 1 when there is anything to ask about.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).
 A file no reader reads is refused by Quarter Ingest with its reason, never a stack trace. `payouts` also refuses a

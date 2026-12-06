@@ -6,6 +6,12 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs anomalies BOOKS... [--days] [--round] [--rare] [--rare-min] [--limit]`**: which ledger entries would an
+  auditor ask about? `duplicate` (the same amount to the same account from two entries within 3 days), `under_limit`
+  (within 2% below an approval limit), `round` (whole thousands of at least 1,000), `weekend`, and `rare_account` (opt-in,
+  lines to an account the ledger barely uses). One answer per entry, citing it; nothing is called wrong. Example in
+  `examples/anomalies/`.
+
 ## 0.3.9 (2026-12-05)
 
 - **Reads through Quarter Ingest v0.3.4** (was v0.3.3; same contract and schema hash), which also reads Excel workbooks
