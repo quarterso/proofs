@@ -29,6 +29,7 @@ from quarter import files
 from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
+from quarter.nickel import close as close_job
 from quarter.nickel import feed as feed_job
 from quarter.nickel import flux as flux_job
 from quarter.nickel import gross_to_net as gtn
@@ -588,6 +589,84 @@ def tie_out(args: list[str]) -> int:
     return 0 if result["ties"] else 1
 
 
+def close(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs close",
+        description="Is the month ready to close? Every check that applies to one folder of files, in one pack.",
+    )
+    parser.add_argument("folder", help="the folder holding the month's exports: ledger, trial balance, bank statements")
+    parser.add_argument("--month", required=True, help="the month to close, YYYY-MM")
+    parser.add_argument("--account", help="the bank account's name in your books, for the bank checks")
+    parser.add_argument("--days", type=int, default=3, help="business days a line may take to clear (default 3)")
+    parser.add_argument(
+        "--gap", type=int, default=3, help="business days with no books line that make a gap (default 3)"
+    )
+    parser.add_argument("--out", help="a new or empty folder for the pack (default: close next to the folder)")
+    parser.add_argument("--json", action="store_true", help="print the index as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    source = Path(a.folder)
+    try:
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", a.month):
+            raise Refused(f"--month {a.month}: give a month as YYYY-MM")
+        if a.days < 0 or a.gap < 1:
+            raise Refused("--days must be zero or more and --gap one or more")
+        if not source.is_dir():
+            raise Refused(f"{source}: not a folder")
+        folder = _folder(source / "pack", a.out, "close") if a.out else _folder(source, None, f"{source.name}-close")
+        if source.resolve() in [folder.resolve(), *folder.resolve().parents]:
+            raise Refused(f"{folder}: is inside the folder being read; give --out somewhere else")
+        names = sorted(p for p in source.iterdir() if p.is_file() and not p.name.startswith("."))
+        if not names:
+            raise Refused(f"{source}: no files")
+        found = []
+        for path in names:
+            sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            try:
+                items, _ = _run(path, None)
+                found.append((path.name, sha, items, None))
+            except Refused as e:
+                found.append((path.name, sha, None, str(e).removeprefix(f"{path.name}: ")))
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    pack = close_job.run(
+        found, a.month, a.account, lambda items: [files.to_record(i) for i in items], days=a.days, gap=a.gap
+    )
+    folder.mkdir(parents=True, exist_ok=True)
+    for c in pack["checks"]:
+        result = c.pop("result")
+        if result is None:
+            continue
+        module = close_job.MODULES[c["check"]]
+        sub = folder / c["check"]
+        sub.mkdir()
+        table.write_csv(sub / "answers.csv", [module.csv_row(x) for x in result["answers"]], module.COLUMNS)
+        (sub / "answers.jsonl").write_text(
+            "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+            encoding="utf-8",
+        )
+        (sub / "summary.txt").write_text(module.summary(result) + "\n", encoding="utf-8")
+    table.write_csv(folder / "index.csv", [close_job.index_row(c) for c in pack["checks"]], close_job.COLUMNS)
+    (folder / "index.json").write_text(json.dumps(pack, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    (folder / "summary.txt").write_text(close_job.summary(pack) + "\n", encoding="utf-8")
+    # Last, every file of the pack by its SHA-256, so a reviewer can tell the pack was not changed after it was made.
+    made = sorted(p for p in folder.rglob("*") if p.is_file())
+    (folder / "SHA256SUMS").write_text(
+        "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(folder).as_posix()}\n" for p in made),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(pack, indent=1, sort_keys=True))
+    else:
+        print(close_job.summary(pack))
+        print(f"Pack: {folder} (index.csv, summary.txt, one folder per check that ran, SHA256SUMS)")
+    return 0 if pack["ready"] else 1
+
+
 def ap(args: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quarter proofs ap",
@@ -862,6 +941,7 @@ def main(args: list[str]) -> int:
         "books-bank": books_bank,
         "feed": feed,
         "tie-out": tie_out,
+        "close": close,
         "ap": ap,
         "journal": journal,
         "flux": flux,
@@ -877,6 +957,7 @@ def main(args: list[str]) -> int:
             "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
             "       quarter proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N] [--out DIR] [--json]\n"
             "       quarter proofs tie-out BOOKS... --trial-balance TB [--opening TB] [--out DIR] [--json]\n"
+            "       quarter proofs close FOLDER --month YYYY-MM [--account NAME] [--out DIR] [--json]\n"
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
             "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"

@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs close FOLDER --month YYYY-MM [--account NAME]`**: is the month ready to close? One folder of
+  exports in, one pack out. It runs every check that applies (tie-out, books-bank, feed, flux, anomalies) and writes
+  an index, each check's answers in its own folder, a log of every file by SHA-256 and what it was read as, and
+  SHA256SUMS over the pack. Each check is `clear`, `review` (with its count) or `not_run` (with the reason: a missing
+  input, or the job's own refusal). A check that did not run is never shown as clear, and the month is ready only
+  when every check is clear. The same files give the same bytes. Example in `examples/close/`.
+
 - **`quarter proofs tie-out BOOKS... --trial-balance TB [--opening TB]`**: does the ledger tie to the trial balance?
   Each account's ledger total against its trial balance line: `tied`, `explained` (every cent of the difference has a
   reason, each citing its rows) or `differs` (the unexplained amount is shown, never rounded and never netted against

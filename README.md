@@ -57,6 +57,7 @@ python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month Y
 python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs tie-out BOOKS... --trial-balance TB [--opening TB] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs close FOLDER --month YYYY-MM [--account NAME] [--days N] [--gap N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]
@@ -105,6 +106,14 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   equal and opposite amounts are named to each other, which points at one entry between them and explains nothing.
   A journal that was never posted to the ledger shows this way. Give `--opening` when the ledger does not start at
   zero. Exit 1 unless every account ties.
+- **close**: `clear`, `review`, `not_run`. Is the month ready to close? Give it one folder holding the month's
+  exports (general ledger, trial balance, bank statements) and it runs every check that applies: tie-out, books-bank,
+  feed, flux and anomalies. The pack it writes holds `index.csv` and `index.json` (each check's state, how many answers
+  to review, its headline, its inputs), `summary.txt`, one folder per check that ran with that job's own answers, a
+  log of every file by SHA-256 and what it was read as, and `SHA256SUMS` over the pack. A check whose input is missing,
+  or whose job refuses the file, is `not_run` with the reason; it is never shown as clear. Two trial balances are read
+  as the opening and the closing one. Files no check uses are listed, not ignored. Nothing is recomputed: every number
+  is the job's own. Processor reports are not part of the pack yet. Exit 0 only when every check is clear.
 - **ap**: `bank_changed`, `duplicate`, `paid`. Did we pay a vendor twice, or pay into a new bank account? Every bill
   payment in the files gets one answer. `bank_changed` is a vendor paid into an account it was never paid into before,
   after earlier payments elsewhere (compared by Quarter Ingest's account fingerprint, never the number); confirm it
