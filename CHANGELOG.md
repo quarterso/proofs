@@ -6,6 +6,9 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **Reads through Quarter Ingest v0.3.6** (was v0.3.5; same contract and schema hash), which names who each ledger
+  line was with (`party`) and its transaction type.
+
 ## 0.3.10 (2026-12-06)
 
 - **`quarter proofs close FOLDER --month YYYY-MM [--account NAME]`**: is the month ready to close? One folder of
