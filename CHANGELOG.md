@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.9 (2026-12-05)
+
 - **Reads through Quarter Ingest v0.3.4** (was v0.3.3; same contract and schema hash), which also reads Excel workbooks
   (.xlsx) row for row, so every job takes a statement or ledger saved from Excel and cites its Excel rows.
 
