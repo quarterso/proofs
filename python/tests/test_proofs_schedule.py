@@ -19,8 +19,8 @@ from quarter.nickel import schedule
 DAY = "2026-11-30"
 
 
-def row(account, amount, n=2):
-    return {"account": account, "amount": Decimal(amount), "line": n}
+def row(account, amount, n=2, side="debit"):
+    return {"account": account, "amount": Decimal(amount), "side": side, "line": n}
 
 
 def opening(account, minor, as_of="2025-12-31"):
@@ -44,27 +44,37 @@ def one(result):
     return a
 
 
+def kind(books, rows, **kw):
+    return one(schedule.check(books, rows, DAY, **kw))["kind"]
+
+
 PREPAID = [
     line("Prepaid Insurance", "2026-01-05", 1200000, "p1"),
     line("Prepaid Insurance", "2026-11-30", -1100000, "p2"),
 ]
-ACCRUED = [line("Accrued Expenses", "2026-11-30", -340000, "a1"), line("Accrued Expenses", "2026-11-30", -65000, "a2")]
+ACCRUED = [
+    line("Accrued Expenses", "2026-11-30", -340000, "a1"),
+    line("Accrued Expenses", "2026-11-30", -65000, "a2"),
+]
+FLAT = [line("Prepaid Insurance", "2026-01-05", 100, "a"), line("Prepaid Insurance", "2026-02-05", -100, "b")]
 
 
 class Ties(unittest.TestCase):
-    def test_an_asset_schedule_ties_to_a_debit_balance(self):
+    def test_a_debit_schedule_ties_to_a_debit_balance(self):
         a = one(schedule.check(PREPAID, [row("Prepaid Insurance", "1000.00")], DAY))
         self.assertEqual(
-            (a["kind"], a["schedule_minor"], a["ledger_minor"], a["side"], a["difference_minor"]),
-            ("tied", 100000, 100000, "debit", 0),
+            (a["kind"], a["schedule_side"], a["schedule_minor"], a["ledger_side"], a["ledger_minor"]),
+            ("tied", "debit", 100000, "debit", 100000),
         )
-        self.assertEqual((a["items"], a["ledger_lines"], a["schedule_rows"]), (1, 2, ["schedule.csv:2"]))
+        self.assertEqual((a["difference_minor"], a["items"], a["ledger_lines"]), (0, 1, 2))
+        self.assertEqual(a["schedule_rows"], ["schedule.csv:2"])
 
-    def test_a_liability_schedule_in_positive_numbers_ties_to_a_credit_balance(self):
-        rows = [row("Accrued Expenses", "3400.00", 2), row("Accrued Expenses", "650.00", 3)]
+    def test_a_credit_schedule_in_positive_numbers_ties_to_a_credit_balance(self):
+        rows = [row("Accrued Expenses", "3400.00", 2, "credit"), row("Accrued Expenses", "650.00", 3, "credit")]
         a = one(schedule.check(ACCRUED, rows, DAY))
         self.assertEqual(
-            (a["kind"], a["schedule_minor"], a["ledger_minor"], a["side"]), ("tied", 405000, -405000, "credit")
+            (a["kind"], a["schedule_side"], a["schedule_minor"], a["ledger_side"], a["ledger_minor"]),
+            ("tied", "credit", 405000, "credit", -405000),
         )
         self.assertEqual(a["schedule_rows"], ["schedule.csv:2", "schedule.csv:3"])
 
@@ -72,15 +82,58 @@ class Ties(unittest.TestCase):
         a = one(schedule.check(PREPAID, [row("Prepaid Insurance", "1000.01")], DAY))
         self.assertEqual((a["kind"], a["difference_minor"]), ("differs", -1))
         self.assertIn("0.01 USD under the schedule", a["why"])
+        over = one(schedule.check(ACCRUED, [row("Accrued Expenses", "4000.00", side="credit")], DAY))
+        self.assertEqual((over["kind"], over["difference_minor"]), ("differs", 5000))
+        self.assertIn("50.00 USD over the schedule", over["why"])
 
-    def test_a_negative_schedule_total_does_not_tie_to_a_debit_balance_of_the_same_size(self):
-        a = one(schedule.check(PREPAID, [row("Prepaid Insurance", "-1000.00")], DAY))
-        self.assertEqual((a["kind"], a["difference_minor"]), ("differs", 200000))
+    def test_zero_against_zero_ties_on_either_side(self):
+        for side in schedule.SIDES:
+            a = one(schedule.check(FLAT, [row("Prepaid Insurance", "0", side=side)], DAY))
+            self.assertEqual((a["kind"], a["ledger_side"], a["difference_minor"]), ("tied", "zero", 0))
 
-    def test_the_answer_says_which_side_the_ledger_is_on_since_the_ledger_does_not_say_what_an_account_is(self):
-        flipped = [line("Accrued Expenses", "2026-11-30", 405000, "a1")]
-        self.assertEqual(one(schedule.check(flipped, [row("Accrued Expenses", "4050.00")], DAY))["kind"], "tied")
-        self.assertEqual(one(schedule.check(flipped, [row("Accrued Expenses", "4050.00")], DAY))["side"], "debit")
+    def test_zero_against_a_balance_and_a_balance_against_zero_both_differ(self):
+        self.assertEqual(kind(PREPAID, [row("Prepaid Insurance", "0")]), "differs")
+        self.assertEqual(kind(FLAT, [row("Prepaid Insurance", "5")]), "differs")
+
+
+class WrongSide(unittest.TestCase):
+    def test_a_prepaid_at_a_credit_balance_of_the_same_size_is_wrong_side_never_tied(self):
+        books = [line("Prepaid Insurance", "2026-11-30", -100000, "p1")]
+        a = one(schedule.check(books, [row("Prepaid Insurance", "1000.00")], DAY))
+        self.assertEqual(
+            (a["kind"], a["schedule_side"], a["ledger_side"], a["schedule_minor"], a["ledger_minor"]),
+            ("wrong_side", "debit", "credit", 100000, -100000),
+        )
+        self.assertEqual(a["difference_minor"], -200000)
+        for text in ("1,000.00 USD debit", "1,000.00 USD credit", "other side"):
+            self.assertIn(text, a["why"])
+
+    def test_deferred_revenue_at_a_debit_balance_is_wrong_side(self):
+        books = [line("Deferred Revenue", "2026-11-30", 405000, "d1")]
+        a = one(schedule.check(books, [row("Deferred Revenue", "4050.00", side="credit")], DAY))
+        self.assertEqual((a["kind"], a["ledger_side"], a["difference_minor"]), ("wrong_side", "debit", -810000))
+
+    def test_wrong_side_whatever_the_amounts_and_listed_first(self):
+        books = [*PREPAID, line("Deferred Revenue", "2026-11-30", 1, "d1")]
+        rows = [row("Prepaid Insurance", "999.00", 2), row("Deferred Revenue", "4050.00", 3, "credit")]
+        r = schedule.check(books, rows, DAY)
+        self.assertEqual([a["kind"] for a in r["answers"]], ["wrong_side", "differs"])
+        self.assertEqual(r["counts"], {"wrong_side": 1, "differs": 1, "not_in_ledger": 0, "tied": 0})
+        self.assertIn("1 on the wrong side", schedule.summary(r))
+
+    def test_both_on_the_right_side_tie(self):
+        rows = [row("Prepaid Insurance", "1000.00", 2), row("Accrued Expenses", "4050.00", 3, "credit")]
+        self.assertEqual([a["kind"] for a in schedule.check(PREPAID + ACCRUED, rows, DAY)["answers"]], ["tied"] * 2)
+
+    def test_a_negative_schedule_total_against_a_balance_on_its_own_side_is_wrong_side(self):
+        self.assertEqual(kind(PREPAID, [row("Prepaid Insurance", "-1000.00")]), "wrong_side")
+
+    def test_a_row_with_no_side_or_an_account_on_both_sides_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "line 2: the side must be debit or credit"):
+            schedule.check(PREPAID, [{"account": "Prepaid Insurance", "amount": Decimal(1), "line": 2}], DAY)
+        both = [row("Prepaid Insurance", "1", 2), row("Prepaid Insurance", "1", 3, "credit")]
+        with self.assertRaisesRegex(ValueError, "both sides"):
+            schedule.check(PREPAID, both, DAY)
 
 
 class Days(unittest.TestCase):
@@ -129,8 +182,8 @@ class Accounts(unittest.TestCase):
 
     def test_two_ledger_accounts_that_fold_to_one_name_are_not_guessed_between(self):
         books = [line("Prepaid", "2026-01-05", 100, "a"), line("PREPAID", "2026-01-05", 100, "b")]
-        self.assertEqual(one(schedule.check(books, [row("prepaid", "1.00")], DAY))["kind"], "not_in_ledger")
-        self.assertEqual(one(schedule.check(books, [row("Prepaid", "1.00")], DAY))["kind"], "tied")
+        self.assertEqual(kind(books, [row("prepaid", "1.00")]), "not_in_ledger")
+        self.assertEqual(kind(books, [row("Prepaid", "1.00")]), "tied")
 
     def test_an_account_in_two_currencies_is_not_tied(self):
         books = [line("Deposits", "2026-01-05", 100, "a"), line("Deposits", "2026-01-06", 100, "b", currency="EUR")]
@@ -138,11 +191,14 @@ class Accounts(unittest.TestCase):
         self.assertEqual(a["kind"], "not_in_ledger")
         self.assertIn("EUR, USD", a["why"])
 
-    def test_the_worst_difference_comes_first_and_order_in_does_not_matter(self):
-        rows = [row("Prepaid Insurance", "1000.00", 2), row("Accrued Expenses", "5000.00", 3), row("Nowhere", "1", 4)]
+    def test_the_order_of_the_inputs_does_not_matter(self):
+        rows = [
+            row("Prepaid Insurance", "1000.00", 2),
+            row("Accrued Expenses", "5000.00", 3, "credit"),
+            row("Nowhere", "1", 4),
+        ]
         r = schedule.check(PREPAID + ACCRUED, rows, DAY)
         self.assertEqual([a["kind"] for a in r["answers"]], ["differs", "not_in_ledger", "tied"])
-        self.assertEqual(r["counts"], {"differs": 1, "not_in_ledger": 1, "tied": 1})
         again = schedule.check(list(reversed(PREPAID + ACCRUED)), list(reversed(rows)), DAY)
         self.assertEqual(
             [(a["kind"], a["account"], a["difference_minor"]) for a in again["answers"]],
@@ -159,23 +215,47 @@ class Refusals(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not before"):
             schedule.check(PREPAID, [row("A", "1")], DAY, [opening("A", 1, as_of=DAY)])
 
-    def test_the_schedule_file_reads_amounts_as_people_write_them_and_names_a_bad_line(self):
+    def test_the_schedule_file_reads_sides_types_and_amounts_as_people_write_them(self):
         with tempfile.TemporaryDirectory() as tmp:
             good, bad, none = (Path(tmp) / n for n in ("good.csv", "bad.csv", "none.csv"))
-            good.write_text('Account,Item,Balance\nPrepaid,"a","$1,200.50"\nAccrued,b,(300.00)\n,,\n', encoding="utf-8")
-            bad.write_text("account,amount\nPrepaid,twelve\n", encoding="utf-8")
+            good.write_text(
+                'Account,Type,Side,Balance\nPrepaid,prepaid,,"$1,200.50"\nAccrued,,Credit,(300.00)\n'
+                "Odd,prepaid,credit,5\n,,,\n",
+                encoding="utf-8",
+            )
+            bad.write_text("account,side,amount\nPrepaid,debit,twelve\n", encoding="utf-8")
             none.write_text("name,total\nPrepaid,1\n", encoding="utf-8")
             self.assertEqual(
                 proofs._schedule_rows(good),
                 [
-                    {"account": "Prepaid", "amount": Decimal("1200.50"), "line": 2},
-                    {"account": "Accrued", "amount": Decimal("-300.00"), "line": 3},
+                    {"account": "Prepaid", "amount": Decimal("1200.50"), "side": "debit", "line": 2},
+                    {"account": "Accrued", "amount": Decimal("-300.00"), "side": "credit", "line": 3},
+                    {"account": "Odd", "amount": Decimal(5), "side": "credit", "line": 4},
                 ],
             )
             with self.assertRaisesRegex(proofs.Refused, "bad.csv line 2"):
                 proofs._schedule_rows(bad)
             with self.assertRaisesRegex(proofs.Refused, "`account` column"):
                 proofs._schedule_rows(none)
+
+    def test_a_schedule_that_does_not_say_the_side_is_refused_and_told_which_column_to_add(self):
+        cases = {
+            "bare.csv": ("account,amount\nPrepaid,1\n", "add a `side` column"),
+            "blank.csv": ("account,type,amount\nPrepaid,prepaid,1\nAccrued,,2\n", "blank.csv line 3: no side"),
+            "unknown.csv": ("account,type,amount\nPrepaid,goodwill,1\n", "unknown.csv line 2: no side"),
+            "sideways.csv": ("account,side,type,amount\nPrepaid,left,prepaid,1\n", "sideways.csv line 2: no side"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, (text, said) in cases.items():
+                path = Path(tmp) / name
+                path.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(proofs.Refused, said):
+                    proofs._schedule_rows(path)
+
+    def test_every_type_maps_to_a_side(self):
+        self.assertEqual(set(schedule.TYPES.values()), set(schedule.SIDES))
+        self.assertEqual((schedule.TYPES["prepaid"], schedule.TYPES["fixed asset"]), ("debit", "debit"))
+        self.assertEqual((schedule.TYPES["accrual"], schedule.TYPES["deferred revenue"]), ("credit", "credit"))
 
     def test_the_command_needs_a_schedule_and_a_real_day(self):
         for args in (

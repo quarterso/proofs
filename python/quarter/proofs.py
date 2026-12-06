@@ -947,7 +947,8 @@ def anomalies(args: list[str]) -> int:
 
 
 def _schedule_rows(path: Path) -> list[dict]:
-    """The rows of a schedule you keep: a CSV with an `account` column and an `amount` (or `balance`) column."""
+    """The rows of a schedule you keep: a CSV with an `account` column, an `amount` (or `balance`) column, and the side
+    each balance should be on, as a `side` column (debit or credit) or a `type` column (schedule.TYPES)."""
     try:
         with open(path, newline="", encoding="utf-8-sig") as fh:
             rows = list(csv.reader(fh))
@@ -957,6 +958,12 @@ def _schedule_rows(path: Path) -> list[dict]:
     amount = next((head.index(c) for c in ("amount", "balance") if c in head), None)
     if "account" not in head or amount is None:
         raise Refused(f"{path.name}: the schedule needs a header row with an `account` column and an `amount` column")
+    side, kind = (head.index(c) if c in head else None for c in ("side", "type"))
+    if side is None and kind is None:
+        raise Refused(
+            f"{path.name}: the schedule does not say which side each balance is on; add a `side` column (debit or "
+            f"credit) or a `type` column ({', '.join(schedule_job.TYPES)})"
+        )
     account, out = head.index("account"), []
     for n, row in enumerate(rows[1:], 2):
         if not any(c.strip() for c in row):
@@ -972,7 +979,15 @@ def _schedule_rows(path: Path) -> list[dict]:
             value = Decimal("nan")
         if not name or not value.is_finite():
             raise Refused(f"{path.name} line {n}: needs an account and an amount; the amount reads {text!r}")
-        out.append({"account": name, "amount": value, "line": n})
+        said = row[side].strip().casefold() if side is not None and len(row) > side else ""
+        typed = row[kind].strip().casefold() if kind is not None and len(row) > kind else ""
+        want = said if said in schedule_job.SIDES else schedule_job.TYPES.get(typed) if not said else None
+        if want is None:
+            raise Refused(
+                f"{path.name} line {n}: no side for this row; write debit or credit in a `side` column, or one of "
+                f"{', '.join(schedule_job.TYPES)} in a `type` column"
+            )
+        out.append({"account": name, "amount": value, "side": want, "line": n})
     return out
 
 
@@ -984,7 +999,9 @@ def schedule(args: list[str]) -> int:
     parser.add_argument(
         "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"
     )
-    parser.add_argument("--schedule", required=True, help="the schedule: a CSV with `account` and `amount` columns")
+    parser.add_argument(
+        "--schedule", required=True, help="the schedule: a CSV with `account`, `amount` and `side` (or `type`) columns"
+    )
     parser.add_argument("--as-of", required=True, help="the day the schedule stands at, YYYY-MM-DD")
     parser.add_argument("--opening", help="the trial balance at the start, when the ledger does not begin at zero")
     parser.add_argument(
@@ -1036,7 +1053,7 @@ def schedule(args: list[str]) -> int:
     else:
         print(schedule_job.summary(result))
         print(f"Answers: {folder} (answers.csv and answers.jsonl: every account on the schedule)")
-    return 1 if result["counts"]["differs"] + result["counts"]["not_in_ledger"] else 0
+    return 0 if result["counts"]["tied"] == len(result["answers"]) else 1
 
 
 def _w9_names(path: Path) -> list[str]:

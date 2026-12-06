@@ -8,9 +8,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 - **`quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB]`**: does a schedule you keep
   tie to the ledger? Prepaids, accruals, fixed assets, deferred revenue: each account's rows on the schedule against
-  that account's ledger balance on the day (`tied`, `differs` with the difference shown whole, or `not_in_ledger`).
-  A positive schedule total ties to a credit balance of the same size, and the answer says which side the ledger is
-  on. Lines dated after the day are left out and counted. Example in `examples/schedule/`.
+  that account's ledger balance on the day. The schedule names the side each balance should be on (a `side` or a
+  `type` column; a row with neither is refused). Answers: `tied`, `differs` with the difference shown whole,
+  `wrong_side` when the ledger balance is on the other side (never tied, listed first), or `not_in_ledger`. Lines
+  dated after the day are left out and counted. Example in `examples/schedule/`.
 
 ## 0.3.11 (2026-12-06)
 

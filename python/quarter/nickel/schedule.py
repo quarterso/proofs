@@ -2,19 +2,22 @@
 """Does a schedule you keep tie to the ledger? Prepaids, accruals, fixed assets, deferred revenue: each account on the
 schedule against that account's ledger balance on one day.
 
+  wrong_side      the ledger balance is on the other side from the schedule: a prepaid at a credit balance, deferred
+                  revenue at a debit balance. Never tied, whatever the amounts. Listed first.
   differs         the schedule's total for the account is not the ledger balance; the difference is shown whole.
   not_in_ledger   the schedule names an account the ledger has no line for. Never read as a zero balance.
   tied            the schedule's total is the ledger balance, to the cent.
 
-The schedule is a CSV you keep: one row per item, with an `account` column and an `amount` (or `balance`) column, and
-any other columns you like. An account's rows are added up. The books are general ledger exports read by Quarter
+The schedule is a CSV you keep: one row per item, with an `account` column, an `amount` (or `balance`) column and the
+side the balance should be on: a `side` column (debit or credit) or a `type` column (TYPES: a prepaid or an asset is
+a debit; an accrual, deferred revenue or a liability is a credit). A row with neither is refused, since nothing ties
+until the side is known. An account's rows are added up; they must agree on the side. The books are general ledger exports read by Quarter
 Ingest (kind books, type ledger_line). The ledger balance of an account on --as-of is every line dated on or before
 that day, plus its line in the opening trial balance when one is given; a ledger that does not begin at zero needs
 that opening balance, or every balance sheet account differs by what came before.
 
-A schedule is written in positive numbers, and a liability or deferred revenue account carries a credit balance. So a
-positive schedule total ties to a credit balance of the same size, and the answer says which side the ledger is on. A
-negative schedule total ties only to a ledger balance of the same sign.
+A schedule is written in positive numbers on its own side: 4,050.00 of accruals means a 4,050.00 credit balance. The
+account ties only when the ledger balance is that amount on that side. A zero schedule ties to a zero balance.
 
 A ledger line with no full date is still money: it stays in the balance and is counted. Lines dated after --as-of are
 left out and counted, since they are the usual reason a schedule rolled forward last month no longer ties to
@@ -28,15 +31,27 @@ from quarter import money
 from quarter.nickel import flux, tie_out
 
 FORMAT = "quarter-proofs-schedule/1"
-KINDS = ("differs", "not_in_ledger", "tied")
+KINDS = ("wrong_side", "differs", "not_in_ledger", "tied")
+SIDES = ("debit", "credit")
+# What a `type` column may say, and the side each is on.
+TYPES = {
+    "prepaid": "debit",
+    "asset": "debit",
+    "fixed asset": "debit",
+    "accrual": "credit",
+    "accrued": "credit",
+    "deferred revenue": "credit",
+    "liability": "credit",
+}
 COLUMNS = (
     "kind",
     "account",
     "currency",
     "as_of",
+    "schedule_side",
     "schedule_minor",
+    "ledger_side",
     "ledger_minor",
-    "side",
     "difference_minor",
     "items",
     "ledger_lines",
@@ -55,9 +70,9 @@ def check(
     schedule_name: str = "schedule.csv",
     inputs: dict | None = None,
 ) -> dict:
-    """One answer per account on the schedule. `rows` are {"account", "amount" (Decimal, major units), "line"}.
-    Raises ValueError when the books hold no ledger lines, the schedule has no rows, or the opening trial balance
-    is not before the day."""
+    """One answer per account on the schedule. `rows` are {"account", "amount" (Decimal, major units), "side"
+    ("debit" or "credit"), "line"}. Raises ValueError when the books hold no ledger lines, the schedule has no rows,
+    one account's rows name both sides, or the opening trial balance is not before the day."""
     if not rows:
         raise ValueError("the schedule has no rows")
     opening, opened = tie_out.balances(opening_items) if opening_items else ({}, None)
@@ -82,7 +97,12 @@ def check(
 
     wanted: dict = {}
     for r in rows:
+        if r.get("side") not in SIDES:
+            raise ValueError(f"{schedule_name} line {r['line']}: the side must be debit or credit")
         wanted.setdefault(r["account"], []).append(r)
+    for name, items in wanted.items():
+        if len({r["side"] for r in items}) > 1:
+            raise ValueError(f"{schedule_name}: the rows for {name} name both sides; an account's balance is on one")
 
     f = money.fmt
     answers = []
@@ -94,11 +114,13 @@ def check(
         currencies = sorted({ln["currency"] for ln in own} | {c for a, c in opening if a == account})
         cur = currencies[0] if len(currencies) == 1 else "USD"
         stated = sum(money.to_minor(r["amount"], cur) for r in items)
+        want = items[0]["side"]
         cited = [f"{schedule_name}:{r['line']}" for r in items]
         base = {
             "account": account if account is not None else name,
             "currency": cur,
             "as_of": as_of,
+            "schedule_side": want,
             "schedule_minor": stated,
             "items": len(items),
             "schedule_rows": cited,
@@ -114,7 +136,7 @@ def check(
                     **base,
                     "kind": "not_in_ledger",
                     "ledger_minor": None,
-                    "side": None,
+                    "ledger_side": None,
                     "difference_minor": None,
                     "ledger_lines": 0,
                     "later_lines": 0,
@@ -128,18 +150,19 @@ def check(
         undated += sum(1 for ln in counted if not dated(ln))
         ledger = opening.get((account, cur), (0, None))[0] + sum(ln["minor"] for ln in counted)
         side = "debit" if ledger > 0 else "credit" if ledger < 0 else "zero"
-        compared = -ledger if stated > 0 and ledger < 0 else ledger
-        difference = compared - stated
+        # The ledger balance read on the schedule's side: a credit balance of 4,050.00 is 4,050.00 on the credit side.
+        on_side = ledger if want == "debit" else -ledger
+        difference = on_side - stated
+        wrong = stated != 0 and ledger != 0 and (on_side > 0) != (stated > 0)
         shown = f"{f(abs(ledger), cur)} {side}" if ledger else f(0, cur)
-        if difference == 0:
-            why = (
-                f"The schedule's {len(items)} item(s) total {f(stated, cur)}; the ledger balance at {as_of} is {shown}."
-            )
-        else:
-            why = (
-                f"The schedule's {len(items)} item(s) total {f(stated, cur)}; the ledger balance at {as_of} is "
-                f"{shown}. The ledger is {f(abs(difference), cur)} {'over' if difference > 0 else 'under'} the schedule."
-            )
+        why = (
+            f"The schedule's {len(items)} item(s) total {f(stated, cur)} {want}; the ledger balance at {as_of} is "
+            f"{shown}."
+        )
+        if wrong:
+            why += " The balance is on the other side from the schedule, so the account does not tie."
+        elif difference:
+            why += f" The ledger is {f(abs(difference), cur)} {'over' if difference > 0 else 'under'} the schedule."
         if later:
             why += (
                 f" {len(later)} ledger line(s) dated after {as_of}, {f(sum(ln['minor'] for ln in later), cur, sign=True)}"
@@ -148,9 +171,9 @@ def check(
         answers.append(
             {
                 **base,
-                "kind": "tied" if difference == 0 else "differs",
+                "kind": "wrong_side" if wrong else "tied" if difference == 0 else "differs",
                 "ledger_minor": ledger,
-                "side": side,
+                "ledger_side": side,
                 "difference_minor": difference,
                 "ledger_lines": len(counted),
                 "later_lines": len(later),
@@ -178,7 +201,7 @@ def summary(result: dict) -> str:
     c = result["counts"]
     head = (
         f"Schedule against the ledger at {result['as_of']}: {c['tied']} account(s) tie, {c['differs']} differ, "
-        f"{c['not_in_ledger']} not in the ledger."
+        f"{c['wrong_side']} on the wrong side, {c['not_in_ledger']} not in the ledger."
     )
     out = [head]
     out += [f"- {a['kind'].replace('_', ' ')}: {a['account']}: {a['why']}" for a in result["answers"]]

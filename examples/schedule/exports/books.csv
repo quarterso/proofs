@@ -6,8 +6,9 @@ January - December 2026
 Operating Checking,,,,,,,,
 ,01/05/2026,Check,2001,Harbor Mutual Insurance,Annual policy,Prepaid Insurance,"-12,000.00","-12,000.00"
 ,03/02/2026,Check,2014,Paper Lantern Software,Two year licence,Prepaid Software,"-4,800.00","-16,800.00"
-,12/15/2026,Check,2090,Maple Court Events,Deposit for March event,Prepaid Events,"-2,500.00","-19,300.00"
-Total for Operating Checking,,,,,,,"-$19,300.00",
+,11/20/2026,Journal Entry,JE-109,,Customer deposit booked backwards,Customer Deposits,"-1,500.00","-18,300.00"
+,12/15/2026,Check,2090,Maple Court Events,Deposit for March event,Prepaid Events,"-2,500.00","-20,800.00"
+Total for Operating Checking,,,,,,,"-$20,800.00",
 Prepaid Insurance,,,,,,,,
 ,01/05/2026,Check,2001,Harbor Mutual Insurance,Annual policy,Operating Checking,"12,000.00","12,000.00"
 ,11/30/2026,Journal Entry,JE-110,,Eleven months expensed,Insurance Expense,"-11,000.00","1,000.00"
@@ -23,6 +24,9 @@ Accrued Expenses,,,,,,,,
 ,11/30/2026,Journal Entry,JE-112,,November contractor work not billed,Contractors,"-3,400.00","-3,400.00"
 ,11/30/2026,Journal Entry,JE-113,,November utilities estimate,Utilities,-650.00,"-4,050.00"
 Total for Accrued Expenses,,,,,,,"-$4,050.00",
+Customer Deposits,,,,,,,,
+,11/20/2026,Journal Entry,JE-109,,Customer deposit booked backwards,Operating Checking,"1,500.00","1,500.00"
+Total for Customer Deposits,,,,,,,"$1,500.00",
 Insurance Expense,,,,,,,,
 ,11/30/2026,Journal Entry,JE-110,,Eleven months expensed,Prepaid Insurance,"11,000.00","11,000.00"
 Total for Insurance Expense,,,,,,,"$11,000.00",
