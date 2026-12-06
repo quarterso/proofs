@@ -167,3 +167,28 @@ class Command(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Movers(unittest.TestCase):
+    def test_movers_rank_by_change_with_shares_and_entries(self):
+        result = flux.check(OCT_NOV, "2026-11", "2026-10", 10.0, Decimal(500), top=3)
+        movers = result["movers"]
+        ranked = sorted(
+            (a for a in result["answers"] if a["change_minor"]),
+            key=lambda a: (-abs(a["change_minor"]), a["account"], a["currency"]),
+        )
+        self.assertEqual([m["account"] for m in movers], [a["account"] for a in ranked[:3]])
+        self.assertEqual([m["rank"] for m in movers], [1, 2, 3])
+        total = sum(abs(a["change_minor"]) for a in result["answers"])
+        for m in movers:
+            self.assertEqual(m["share_bp"], abs(m["change_minor"]) * 10000 // total)
+            self.assertLessEqual(len(m["lines"]), flux.DRIVERS)
+            self.assertEqual(m["change_minor"], m["amount_minor"] - m["prior_amount_minor"])
+        self.assertEqual(flux.check(OCT_NOV, "2026-11", "2026-10", 10.0, Decimal(500), top=0)["movers"], [])
+
+    def test_answers_are_unchanged_by_movers_and_two_runs_agree(self):
+        a = flux.check(OCT_NOV, "2026-11", "2026-10", 10.0, Decimal(500))
+        b = flux.check(list(reversed(OCT_NOV)), "2026-11", "2026-10", 10.0, Decimal(500))
+        self.assertEqual(a["movers"], b["movers"])
+        self.assertEqual(a["answers"], b["answers"])
+        self.assertEqual(set(a["answers"][0]), set(flux.COLUMNS))
