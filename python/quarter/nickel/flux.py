@@ -5,12 +5,14 @@
   down      the account moved less, past both thresholds.
   new       activity this month and none in the other month, past the amount threshold.
   stopped   activity in the other month and none this month, past the amount threshold.
+  flipped   the activity changed sign (a debit balance became a credit, or the other way), past the amount threshold,
+            whatever the percent: +5,000 then -5,000 is the same size but a change of 10,000.
   steady    within the thresholds; listed so every account is accounted for.
 
 The books are general ledger exports read by Quarter Ingest (kind books, type ledger_line). An account's activity in a
 month is the sum of its signed lines dated in that month. Up and down compare the size of that activity, so more revenue
 and more expense are both up. A change is flagged only when it is at least --min (in the currency's major units) and at
-least --pct percent of the other month's size; a new or stopped account needs only --min. Every flagged account cites
+least --pct percent of the other month's size; a new, stopped or flipped account needs only --min. Every flagged account cites
 the ledger entries behind it, largest first. Several exports can be given (one per month, say); a line in two of them
 counts once. The month defaults to the latest in the ledger and the comparison to the calendar month before; a month
 with no lines at all is refused, never read as zero. Amounts stay in minor units. Standard library only, Python 3.9 or
@@ -24,8 +26,8 @@ from decimal import Decimal
 from quarter import money
 
 FORMAT = "quarter-proofs-flux/1"
-KINDS = ("up", "down", "new", "stopped", "steady")
-LOOK = ("up", "down", "new", "stopped")
+KINDS = ("flipped", "up", "down", "new", "stopped", "steady")
+LOOK = ("flipped", "up", "down", "new", "stopped")
 COLUMNS = (
     "kind",
     "account",
@@ -124,6 +126,8 @@ def check(
             kind = "new" if abs(change) >= floor else "steady"
         elif now == 0 and before != 0:
             kind = "stopped" if abs(change) >= floor else "steady"
+        elif (now > 0) != (before > 0):
+            kind = "flipped" if abs(change) >= floor else "steady"
         elif abs(change) >= floor and change_pct is not None and abs(change_pct) >= pct and size != 0:
             kind = "up" if size > 0 else "down"
         else:
@@ -166,6 +170,11 @@ def _why(kind, account, cur, month, against, now, before, change_pct, cited) -> 
         head = f"{account}: {f(now, cur)} in {month}, nothing in {against}"
     elif kind == "stopped":
         head = f"{account}: nothing in {month}, {f(before, cur)} in {against}"
+    elif kind == "flipped":
+        head = (
+            f"{account}: {f(now, cur, sign=True)} in {month} against {f(before, cur, sign=True)} in {against}, "
+            f"the activity changed sign, a change of {f(now - before, cur, sign=True)}"
+        )
     else:
         rel = f" ({change_pct:+.1f}% in size)" if change_pct is not None else ""
         head = f"{account}: {f(now, cur)} in {month} against {f(before, cur)} in {against}, a change of {f(now - before, cur, sign=True)}{rel}"

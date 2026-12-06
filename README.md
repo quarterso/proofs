@@ -99,10 +99,11 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   construction and checked before it is written. A payout that is off or not proved gets no entry; it is listed with
   gross to net's reason. Rename accounts with `--account bank="Operating Checking"` (keys: bank, charges, refunds,
   disputes, fees, other). Exit 1 when any payout is not journaled.
-- **flux**: `up`, `down`, `new`, `stopped`, `steady`. What changed in the books this month? Each account's net
-  activity in one month against another (default: the latest month against the one before), flagged when the change
+- **flux**: `flipped`, `up`, `down`, `new`, `stopped`, `steady`. What changed in the books this month? Each account's
+  net activity in one month against another (default: the latest month against the one before), flagged when the change
   is at least `--min` (default 500, in major units) and `--pct` percent (default 10) of the other month's size. Up and
-  down compare size, so more revenue and more expense are both up. Each flagged account cites its ledger entries,
+  down compare size, so more revenue and more expense are both up. `flipped` is activity that changed sign (+5,000
+  then -5,000), flagged on `--min` alone. Each flagged account cites its ledger entries,
   largest first. A month with no lines is refused, never read as zero. Exit 1 when any account is flagged.
 
 **Refusals** name the file and line and what to do next (for example `payouts.csv: line 3: the amount is not a number`).

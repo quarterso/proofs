@@ -69,6 +69,21 @@ class Kinds(unittest.TestCase):
         a = by_account(r)[("Sales", "USD")]
         self.assertEqual((a["kind"], a["change_minor"], a["change_pct"]), ("up", -300000, 30.0))
 
+    def test_a_change_of_sign_is_flipped_even_at_the_same_size(self):
+        r = flux.check([line("Clearing", "2026-10-09", 500000, "a"), line("Clearing", "2026-11-09", -500000, "b")])
+        a = by_account(r)[("Clearing", "USD")]
+        self.assertEqual((a["kind"], a["change_minor"]), ("flipped", -1000000))
+        self.assertIn("changed sign", a["why"])
+        self.assertEqual(a["lines"], ["books.csv entry b"])
+
+    def test_a_flip_of_a_different_size_is_flipped_not_down(self):
+        r = flux.check([line("Clearing", "2026-10-09", 500000, "a"), line("Clearing", "2026-11-09", -300000, "b")])
+        self.assertEqual(by_account(r)[("Clearing", "USD")]["kind"], "flipped")
+
+    def test_a_small_flip_under_the_amount_threshold_is_steady(self):
+        r = flux.check([line("Clearing", "2026-10-09", 10000, "a"), line("Clearing", "2026-11-09", -10000, "b")])
+        self.assertEqual(by_account(r)[("Clearing", "USD")]["kind"], "steady")  # a change of 200.00, under 500
+
     def test_under_either_threshold_is_steady(self):
         small_pct = [line("Rent", "2026-10-01", 1000000, "a"), line("Rent", "2026-11-01", 1090000, "b")]  # +9%
         small_amt = [line("Pens", "2026-10-01", 1000, "a"), line("Pens", "2026-11-01", 9000, "b")]  # +800%, 80.00

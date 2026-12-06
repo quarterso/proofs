@@ -564,7 +564,7 @@ def journal(args: list[str]) -> int:
 def flux(args: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quarter proofs flux",
-        description="What changed in the books this month? Each account against another month, with the entries behind it.",
+        description="What changed in the books this month? Each account against another month, with the entries behind it: up, down, new, stopped, or flipped (the activity changed sign).",
     )
     parser.add_argument(
         "books", nargs="+", help="one or more general ledger exports (CSV) that Quarter Ingest reads as books"
