@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.11 (2026-12-06)
+
 - **`quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]`**: which vendors
   were paid at or over the threshold in the year, and which are not on your W-9 list? One answer per vendor and
   currency (`no_w9`, `over`, `under`, `card_only`) with the row of every payment behind its total. Card and processor
