@@ -1,8 +1,8 @@
 {
-  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test downloads this release, checks its SHA-256 against SHA256SUMS and its build attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here. schema_sha256 and the archive hashes were captured from the published, attested v0.3.4 release (quarter-ingest 0.3.4; schema_version 0.1.0; the schema hash is unchanged since v0.3.2). v0.3.4 also reads Excel workbooks (.xlsx) row for row.",
+  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test downloads this release, checks its SHA-256 against SHA256SUMS and its build attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here. schema_sha256 and the archive hashes were captured from the published, attested v0.3.5 release (quarter-ingest 0.3.5; schema_version 0.1.0; the schema hash is unchanged since v0.3.2). v0.3.4 added Excel workbooks (.xlsx) row for row; v0.3.5 reads a trial balance as trial_balance_line records and gives every ledger_line its row.",
   "tool": "ingest",
   "repo": "quarterso/ingest",
-  "version": "v0.3.4",
+  "version": "v0.3.5",
   "contract": "quarter-files-read/1",
   "schema_version": "0.1.0",
   "schema_sha256": "32d64fc9e696541b42a5eb7a483265e48dae780547a541769f37c9381833f145",
@@ -10,8 +10,8 @@
     "signer_workflow": "quarterso/ingest/.github/workflows/release.yml"
   },
   "archives": {
-    "quarter-ingest-v0.3.4-x86_64-unknown-linux-gnu.tar.gz": "36cd18e189ac362127d8341433ab453511d6aa18ccd93b91a41f12991da4c3d6",
-    "quarter-ingest-v0.3.4-aarch64-apple-darwin.tar.gz": "13c290ccd39cf0ed8dda99f4668f4a91ff09552d36e6bab5d0f9a00f5d0e63f8",
-    "quarter-ingest-v0.3.4-x86_64-apple-darwin.tar.gz": "bb440c02c2453fdbc0eb4bb72e4368e1f337d2c18939a43a470cd7589b11cd47"
+    "quarter-ingest-v0.3.5-x86_64-unknown-linux-gnu.tar.gz": "94a0f2e434330560e2ded7eaf6d6aafe50a951c321d08024611a67d60e74a728",
+    "quarter-ingest-v0.3.5-aarch64-apple-darwin.tar.gz": "74b2c51d6512c0468fe1dc60609d896c0c160dcad43b4396707172376ed55aa7",
+    "quarter-ingest-v0.3.5-x86_64-apple-darwin.tar.gz": "7a8e0db67d5c539c25e6140471a0504ded7b98c556b071262aba86f5f6db4f99"
   }
 }
