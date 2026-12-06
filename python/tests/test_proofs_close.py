@@ -59,6 +59,31 @@ class Pack(unittest.TestCase):
         self.assertEqual([c["blocking"] for c in p["checks"]], [True, True, True, False, False, False, False])
         self.assertEqual([c["to_review"] for c in p["checks"]], [0, 0, 0, 0, 0, None, None])
 
+    def test_a_statement_that_stops_before_the_month_does_is_not_a_reconciled_month(self):
+        # the bank file ends on the 3rd; a 700.00 payment is booked on the 25th, where no bank line was looked for
+        late = [gl("Checking", "2026-11-25", -70000, "pay-9", 9), gl("Rent", "2026-11-25", 70000, "pay-9", 30)]
+        balance = [tb("Checking", 31200, 6), tb("Sales", -101200, 7), tb("Rent", 70000, 8)]
+        p = pack(f("gl.csv", LEDGER + late), f("tb.csv", balance), f("bank.csv", BANK))
+        by = {c["check"]: c for c in p["checks"]}
+        self.assertEqual(
+            (by["tie-out"]["state"], by["books-bank"]["state"], by["feed"]["state"]), ("clear", "review", "review")
+        )
+        self.assertEqual((by["books-bank"]["to_review"], by["feed"]["to_review"]), (1, 1))
+        self.assertFalse(p["ready"])
+        self.assertIn("were not checked", by["books-bank"]["headline"])
+
+    def test_a_books_line_of_another_month_outside_the_statement_does_not_hold_this_month_up(self):
+        november_only = [item("TRANSFER", "2026-11-03", 51200, 3)]
+        p = pack(f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", november_only))
+        self.assertEqual((states(p)["books-bank"], states(p)["feed"]), ("clear", "clear"))
+        self.assertTrue(p["ready"])
+
+    def test_an_undated_line_in_the_bank_account_is_never_a_clear_month(self):
+        loose = [gl("Checking", "", -100, "x-1", 9), gl("Rent", "", 100, "x-1", 30)]
+        p = pack(f("gl.csv", LEDGER + loose), f("tb.csv", BALANCE), f("bank.csv", BANK))
+        self.assertEqual((states(p)["books-bank"], states(p)["feed"]), ("review", "review"))
+        self.assertFalse(p["ready"])
+
     def test_a_check_with_a_missing_input_is_not_run_and_the_month_is_not_ready(self):
         cases = (
             ((f("gl.csv", LEDGER), f("bank.csv", BANK)), "tie-out", "no trial balance in the folder"),

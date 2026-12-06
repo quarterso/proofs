@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **Fixed: a bank statement that covers part of a month no longer gives a clear month.** `books-bank` and `feed`
+  match only books lines dated inside the bank files' dates. Lines outside were counted and left out, and `close`
+  could report the month ready with half of it unchecked. Now those lines are listed, `books-bank` and `feed` do not
+  say the books agree while any exist (exit 1), and `close` counts the ones in the month as to review, so the month
+  is not ready. A ledger line with no date in the bank account no longer stops `books-bank` with an error: it is
+  kept, counted as not checked, and never matched by guess.
+
 ## 0.3.14 (2026-12-06)
 
 - **A close pack can be signed.** `quarter proofs close` writes `seal.json` last: the verdict, the counts, each input

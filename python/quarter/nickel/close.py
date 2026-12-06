@@ -78,11 +78,19 @@ def sort(files: list) -> dict:
     return out
 
 
-def _to_review(check: str, result: dict) -> int:
+def unchecked(result: dict, month: str) -> int:
+    """The bank account's books lines in the month that no bank line was looked for: dated outside the bank files, or
+    not dated at all. A month whose statement stops on the 15th is not reconciled, however clean the first half."""
+    return sum(1 for b in result.get("outside", []) if b["day"][:7] == month) + result.get("books_undated", 0)
+
+
+def _to_review(check: str, result: dict, month: str) -> int:
     if check == "tie-out":
         return result["counts"]["explained"] + result["counts"]["differs"]
     if check == "books-bank":
-        return result["counts"]["books_only"] + result["counts"]["bank_only"]
+        return result["counts"]["books_only"] + result["counts"]["bank_only"] + unchecked(result, month)
+    if check == "feed":
+        return len(result["answers"]) + unchecked(result, month)
     if check == "flux":
         return sum(1 for a in result["answers"] if a["kind"] != "steady")
     if check == "payouts":
@@ -115,7 +123,7 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
             result = call()
         except ValueError as e:
             return not_run(str(e), inputs)
-        n = _to_review(check, result)
+        n = _to_review(check, result, month)
         return {"state": "review" if n else "clear", "reason": None, "inputs": inputs, "result": result, "to_review": n}
 
     done: dict = {}

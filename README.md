@@ -97,8 +97,9 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
 - **books-bank**: `matched`, `books_only`, `bank_only`. Do the books agree with the bank? Each line of the account you
   name with `--account` (left out, the refusal lists every account in the ledger) is matched one to one with a bank
   line of the same signed amount, within `--days` business days (default 3). Unmatched lines on either side are listed,
-  never guessed; a books line cites its ledger entry id, because the ledger export has no line numbers. Exit 1 when the
-  books and the bank differ. It compares a bank account (an asset: a deposit is positive, a check negative, in the
+  never guessed; a books line cites its ledger entry id, because the ledger export has no line numbers. A books line
+  dated outside the bank files' dates, or with no date, is not checked: it is listed, the books are not said to
+  agree while any exist, and the exit code is 1. Exit 1 too when the books and the bank differ. It compares a bank account (an asset: a deposit is positive, a check negative, in the
   ledger and at the bank alike). A credit card account is not supported yet: QuickBooks Online signs its lines by
   balance change (a charge is positive) while Xero signs debits positive, so the summary says when lines would match
   only with the sign reversed instead of flipping them.

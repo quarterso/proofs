@@ -97,11 +97,8 @@ def check(
         if ("left", n) not in used:
             answers.append(_left(a))
 
-    booked = {
-        date.fromisoformat(str((i.get("record") or {}).get("day"))[:10])
-        for i in books_items
-        if (i.get("record") or {}).get("type") == "ledger_line" and (i.get("record") or {}).get("account") == account
-    }
+    # A line with no full date marks no day as booked: it is counted as not checked, never placed by guess.
+    booked = {b["day"] for b in books_bank._books_lines(books_items, account) if b["day"] is not None}
     stretches = _gaps(booked, *map(date.fromisoformat, base["period"]), gap) if base["period"] else []
     in_gap: set = set()
     for first, last in stretches:
@@ -149,6 +146,9 @@ def check(
         "counts": {kind: sum(1 for a in answers if a["kind"] == kind) for kind in KINDS},
         "matched": len(matched) - sum(1 for a in answers if a["kind"] == "duplicate" and a["bank"]),
         "books_outside_period": base["books_outside_period"],
+        "outside": base["outside"],
+        "books_undated": base["books_undated"],
+        "undated": base["undated"],
         "reversed_sign": base["reversed_sign"],
         "merged": base["merged"],
         "answers": answers,
@@ -188,7 +188,9 @@ def summary(result: dict) -> str:
     if not result["answers"]:
         head += " The feed has no gap and no duplicate."
     if result["books_outside_period"]:
-        head += f" {result['books_outside_period']} books line(s) outside the bank files' dates were left out."
+        head += f" {result['books_outside_period']} books line(s) outside the bank files' dates were not checked."
+    if result.get("books_undated"):
+        head += f" {result['books_undated']} books line(s) have no date and were not checked."
     if result["merged"]:
         head += f" {result['merged']} overlapping bank line(s) merged."
     if result.get("reversed_sign"):
