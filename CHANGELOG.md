@@ -6,6 +6,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **A trial balance is refused by the ledger jobs.** `flux`, `anomalies` and `books-bank` take general ledger exports.
+  Given a trial balance (which a later Quarter Ingest reads as `trial_balance_line` records), each now refuses the file
+  by name instead of reading past its lines.
+
 - **`quarter proofs flux ... [--top N]`**: which accounts moved most? After the flagged accounts, flux now ranks the
   top movers (default 5, `--top 0` for none) by the size of their change, flagged or not, each with its share of all
   movement in its currency (in basis points, rounded down) and the largest entries of both months. The ranking is also
