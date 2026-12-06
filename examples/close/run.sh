@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Is the month ready to close? One folder holding a made-up November: a ledger, its trial balance, a bank statement
+# and a notes file no check can use. The pack runs every check that applies, says why flux did not run (October is
+# not in the ledger), and is made twice to show the same files give the same bytes. Needs QUARTER_INGEST_BIN
+# (quarter-ingest 0.3.5 or newer). Run from the repository root.
+set -eu
+if [ -z "${QUARTER_INGEST_BIN:-}" ]; then
+  echo "set QUARTER_INGEST_BIN to a quarter-ingest binary (https://github.com/quarterso/ingest/releases)" >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d)
+for n in one two; do
+  code=0
+  python3 "$root/python/bin/quarter-proofs" close "$root/examples/close/exports" --month 2026-11 \
+    --account "Operating Checking" --out "$work/$n" > "$work/$n.txt" || code=$?
+  test "$code" -eq 1
+done
+diff -r "$work/one" "$work/two"
+out="$work/one"
+head -1 "$work/one.txt" | grep -q '^Close pack for 2026-11: 0 check(s) clear, 4 to review, 1 not run\. Not ready to close: a blocking check is not clear\.$'
+grep -q '^tie-out,True,review,5,' "$out/index.csv"
+grep -q '^feed,True,review,3,' "$out/index.csv"
+grep -q '^flux,False,not_run,,,"the books have no lines in 2026-10' "$out/index.csv"
+grep -q '^- not used: notes.txt: ' "$out/summary.txt"
+test -f "$out/tie-out/answers.csv" && test ! -e "$out/flux"
+(cd "$out" && shasum -a 256 -c SHA256SUMS > /dev/null)
+echo "close: ok (4 checks to review, flux not run, notes.txt not used; pack in $out)"

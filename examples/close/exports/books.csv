@@ -1,0 +1,32 @@
+Example Books Co.
+General Ledger
+November 1 - December 1, 2026
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Operating Checking,,,,,,,,
+,11/02/2026,Deposit,,Payment Processor,,Processor Clearing,"1,748.60","1,748.60"
+,11/03/2026,Expense,,Paper Lantern Supply,,Office Supplies,-84.20,"1,664.40"
+,11/04/2026,Bill Payment (Check),BL-1101,Maple Court Hosting,,Accounts Payable (A/P),-899.00,765.40
+,11/12/2026,Deposit,,Payment Processor,,Processor Clearing,920.15,"1,685.55"
+,11/13/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Accounts Payable (A/P),"-1,200.00",485.55
+,11/13/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Accounts Payable (A/P),"-1,200.00",-714.45
+,11/16/2026,Expense,,Paper Lantern Supply,,Office Supplies,-61.75,-776.20
+,12/01/2026,Expense,,Harbor Lane Properties,,Rent,-450.00,"-1,226.20"
+Total for Operating Checking,,,,,,,"-$1,226.20",
+Processor Clearing,,,,,,,,
+,11/02/2026,Deposit,,Payment Processor,,Operating Checking,"-1,748.60","-1,748.60"
+,11/12/2026,Deposit,,Payment Processor,,Operating Checking,-920.15,"-2,668.75"
+Total for Processor Clearing,,,,,,,"-$2,668.75",
+Office Supplies,,,,,,,,
+,11/03/2026,Expense,,Paper Lantern Supply,,Operating Checking,84.20,84.20
+,11/16/2026,Expense,,Paper Lantern Supply,,Operating Checking,61.75,145.95
+Total for Office Supplies,,,,,,,$145.95,
+Accounts Payable (A/P),,,,,,,,
+,11/04/2026,Bill Payment (Check),BL-1101,Maple Court Hosting,,Operating Checking,899.00,899.00
+,11/13/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Operating Checking,"1,200.00","2,099.00"
+,11/13/2026,Bill Payment (Check),BL-1102,Riverbend Design,,Operating Checking,"1,200.00","3,299.00"
+Total for Accounts Payable (A/P),,,,,,,"$3,299.00",
+Rent,,,,,,,,
+,12/01/2026,Expense,,Harbor Lane Properties,,Operating Checking,450.00,450.00
+Total for Rent,,,,,,,$450.00,
+TOTAL,,,,,,,0.00,
