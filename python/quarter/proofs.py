@@ -22,6 +22,7 @@ import io
 import json
 import re
 import sys
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -36,6 +37,7 @@ from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import journal as journal_job
 from quarter.nickel import payouts as nickel
 from quarter.nickel import recurring as recurring_job
+from quarter.nickel import schedule as schedule_job
 from quarter.nickel import spend as spend_job
 from quarter.nickel import table, webhooks
 from quarter.nickel import tie_out as tie_job
@@ -944,6 +946,99 @@ def anomalies(args: list[str]) -> int:
     return 1 if result["answers"] else 0
 
 
+def _schedule_rows(path: Path) -> list[dict]:
+    """The rows of a schedule you keep: a CSV with an `account` column and an `amount` (or `balance`) column."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            rows = list(csv.reader(fh))
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise Refused(f"{path.name}: cannot read the schedule as a CSV ({e})") from None
+    head = [c.strip().casefold() for c in rows[0]] if rows else []
+    amount = next((head.index(c) for c in ("amount", "balance") if c in head), None)
+    if "account" not in head or amount is None:
+        raise Refused(f"{path.name}: the schedule needs a header row with an `account` column and an `amount` column")
+    account, out = head.index("account"), []
+    for n, row in enumerate(rows[1:], 2):
+        if not any(c.strip() for c in row):
+            continue
+        name = row[account].strip() if len(row) > account else ""
+        text = row[amount].strip() if len(row) > amount else ""
+        digits = text.replace("$", "").replace(",", "").replace(" ", "")
+        if digits.startswith("(") and digits.endswith(")"):
+            digits = "-" + digits[1:-1]
+        try:
+            value = Decimal(digits)
+        except InvalidOperation:
+            value = Decimal("nan")
+        if not name or not value.is_finite():
+            raise Refused(f"{path.name} line {n}: needs an account and an amount; the amount reads {text!r}")
+        out.append({"account": name, "amount": value, "line": n})
+    return out
+
+
+def schedule(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs schedule",
+        description="Does a schedule you keep (prepaids, accruals, fixed assets) tie to the ledger balance on one day?",
+    )
+    parser.add_argument(
+        "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"
+    )
+    parser.add_argument("--schedule", required=True, help="the schedule: a CSV with `account` and `amount` columns")
+    parser.add_argument("--as-of", required=True, help="the day the schedule stands at, YYYY-MM-DD")
+    parser.add_argument("--opening", help="the trial balance at the start, when the ledger does not begin at zero")
+    parser.add_argument(
+        "--out", help="a new or empty folder for the answers (default: schedule next to the first file)"
+    )
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    try:
+        date.fromisoformat(a.as_of)
+        ok = len(a.as_of) == 10
+    except ValueError:
+        ok = False
+    if not ok:
+        print(f"quarter: --as-of {a.as_of}: give a day as YYYY-MM-DD", file=sys.stderr)
+        return 2
+    try:
+        items: list = []
+        shas: list[str] = []
+        for name in a.books:
+            got, sha = _ledger(Path(name))
+            items += got
+            shas.append(sha)
+        rows = _schedule_rows(Path(a.schedule))
+        inputs = {"files_sha256": shas, "schedule_sha256": hashlib.sha256(Path(a.schedule).read_bytes()).hexdigest()}
+        opening = None
+        if a.opening:
+            opening, sha = _trial_balance(Path(a.opening))
+            inputs["opening_sha256"] = sha
+        try:
+            result = schedule_job.check(items, rows, a.as_of, opening, Path(a.schedule).name, inputs)
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.books[0]), a.out, "schedule")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [schedule_job.csv_row(x) for x in result["answers"]], schedule_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(schedule_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every account on the schedule)")
+    return 1 if result["counts"]["differs"] + result["counts"]["not_in_ledger"] else 0
+
+
 def _w9_names(path: Path) -> list[str]:
     """The vendor names in a W-9 list: a CSV you keep, with a header naming a `vendor` (or `name`) column."""
     try:
@@ -1047,6 +1142,7 @@ def main(args: list[str]) -> int:
         "flux": flux,
         "anomalies": anomalies,
         "1099": vendors_1099,
+        "schedule": schedule,
     }
     if not args or args[0] not in jobs:
         print(
@@ -1063,7 +1159,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
             "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"
             "       quarter proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]\n"
-            "       quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]",
+            "       quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]\n"
+            "       quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2
