@@ -7,6 +7,7 @@ import sys
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -156,6 +157,37 @@ class Command(unittest.TestCase):
             code, _, err = self.run_cli("missing.csv", *flags)
             self.assertEqual(code, 2)
             self.assertIn(said, err)
+
+    def test_a_trial_balance_is_refused_by_every_ledger_job(self):
+        balance = {
+            "line": 6,
+            "kind": "books",
+            "file": "tb.csv",
+            "record": {
+                "type": "trial_balance_line",
+                "account": "Checking",
+                "balance_minor": 100,
+                "side": "debit",
+                "as_of": "2026-11-30",
+                "currency": "USD",
+            },
+        }
+        mixed = [ledger("2026-11-03", 500, "a"), balance]
+        for items in ([balance], mixed):
+            for job in (
+                ["flux", "tb.csv"],
+                ["anomalies", "tb.csv"],
+                ["books-bank", "tb.csv", "bank.csv", "--account", "Checking"],
+            ):
+                err = io.StringIO()
+                with (
+                    mock.patch.object(proofs, "_run", return_value=(items, "0" * 64)),
+                    contextlib.redirect_stderr(err),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    code = proofs.main(job)
+                self.assertEqual(code, 2, job)
+                self.assertIn("tb.csv: a trial balance, not a general ledger", err.getvalue(), job)
 
     def test_the_usage_names_the_job(self):
         err = io.StringIO()

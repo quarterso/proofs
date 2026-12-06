@@ -93,6 +93,16 @@ def _run(path: Path, kind: str | None) -> tuple[list[dict], str]:
     return items, hashlib.sha256(data).hexdigest()
 
 
+def _ledger(path: Path) -> tuple[list[dict], str]:
+    """A general ledger export's items and hash. A trial balance holds balances, not entries, so it is refused."""
+    items, sha = _run(path, None)
+    if any((i.get("record") or {}).get("type") == "trial_balance_line" for i in items):
+        raise Refused(f"{path.name}: a trial balance, not a general ledger; give the ledger your books software writes")
+    if not items or any(i.get("kind") != "books" for i in items):
+        raise Refused(f"{path.name}: not a general ledger export; give the ledger your books software writes")
+    return items, sha
+
+
 def _refuse_non_payout_ids(records, name: str) -> None:
     """Refuse the whole payouts file when any payout row's id is not a payout id (po_...).
 
@@ -421,11 +431,7 @@ def books_bank(args: list[str]) -> int:
         print(f"quarter: --days {a.days}: give zero or more business days", file=sys.stderr)
         return 2
     try:
-        items, books_sha = _run(Path(a.books), None)
-        if not items or any(i.get("kind") != "books" for i in items):
-            raise Refused(
-                f"{Path(a.books).name}: not a general ledger export; give the ledger your books software writes"
-            )
+        items, books_sha = _ledger(Path(a.books))
         names = books_job.accounts(items)
         known = [n for n, _ in names]
         if a.account not in known:
@@ -600,11 +606,7 @@ def flux(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _run(Path(name), None)
-            if not got or any(i.get("kind") != "books" for i in got):
-                raise Refused(
-                    f"{Path(name).name}: not a general ledger export; give the ledger your books software writes"
-                )
+            got, sha = _ledger(Path(name))
             items += got
             shas.append(sha)
         try:
@@ -689,11 +691,7 @@ def anomalies(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _run(Path(name), None)
-            if not got or any(i.get("kind") != "books" for i in got):
-                raise Refused(
-                    f"{Path(name).name}: not a general ledger export; give the ledger your books software writes"
-                )
+            got, sha = _ledger(Path(name))
             items += got
             shas.append(sha)
         try:
