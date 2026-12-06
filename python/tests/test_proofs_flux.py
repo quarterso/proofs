@@ -178,6 +178,7 @@ class Command(unittest.TestCase):
                 ["flux", "tb.csv"],
                 ["anomalies", "tb.csv"],
                 ["books-bank", "tb.csv", "bank.csv", "--account", "Checking"],
+                ["feed", "tb.csv", "bank.csv", "--account", "Checking"],
             ):
                 err = io.StringIO()
                 with (

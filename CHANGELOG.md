@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N]`**: did the bank feed drop out, or post
+  entries twice? `gap` is a stretch of at least `--gap` business days (default 3) with no books line of the account
+  while the bank shows lines nobody booked, one answer per stretch with the money in and out kept apart and every bank
+  line cited. `duplicate` is two books lines of one amount within `--days` business days where the bank shows the
+  amount fewer times, one answer per pair. Every other line books-bank leaves unmatched is listed as `books_only` or
+  `bank_only`, so each unmatched line is in exactly one answer. Example in `examples/feed/`.
+
 - **A trial balance is refused by the ledger jobs.** `flux`, `anomalies` and `books-bank` take general ledger exports.
   Given a trial balance (which a later Quarter Ingest reads as `trial_balance_line` records), each now refuses the file
   by name instead of reading past its lines.
