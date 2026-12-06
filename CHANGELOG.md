@@ -16,6 +16,9 @@ while the version is below 1.0.0 a minor version may change the public interface
   another currency, its amount cannot be compared. `payouts` answered `landed` (and `late`, with no word about the
   currency, when it posted late). It now answers `not_proved`, with the credit, how late it was, and why the amount
   is not compared. A credit of any size used to read the same.
+- **`gross-to-net` says how many rows cite no payout.** Rows of the reconciliation report that are in no payout
+  were skipped without a word. They are in no payout's sum, so no answer covers them; the result now counts them
+  and names their lines, and the summary says so.
 
 ## 0.3.14 (2026-12-06)
 

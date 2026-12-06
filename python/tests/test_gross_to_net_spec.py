@@ -206,5 +206,47 @@ class GrossToNetSpec(unittest.TestCase):
         self.assertEqual(code, 0)
 
 
+class RowsCitingNoPayout(unittest.TestCase):
+    """A row in no payout is in no payout's sum. It must be counted and said, never dropped without a word."""
+
+    @staticmethod
+    def row(kind, minor, line, payout=None, sid="x"):
+        from types import SimpleNamespace
+
+        refs = [{"type": "payout", "external_id": payout}] if payout else []
+        return SimpleNamespace(
+            type=kind,
+            amount_minor=minor,
+            currency="usd",
+            line=line,
+            file="recon.csv",
+            source_id=sid,
+            record={"refs": refs},
+            keys=set(),
+        )
+
+    def test_they_are_counted_and_listed_and_the_payout_still_ties_on_its_own_rows(self):
+        from quarter.nickel import gross_to_net as gtn
+
+        rows = [
+            self.row("payout", 900, 2, sid="po_1"),
+            self.row("payment", 1000, 3, "po_1"),
+            self.row("transfer", -100, 4, "po_1", sid="fee_1"),
+            self.row("payment", 5000, 5),
+            self.row("payment", 700, 6),
+        ]
+        r = gtn.prove(rows)
+        self.assertEqual([a["status"] for a in r["answers"]], ["ties"])
+        self.assertEqual(r["rows_citing_no_payout"], {"rows": 2, "lines": ["recon.csv line 5", "recon.csv line 6"]})
+        self.assertIn("2 row(s) cite no payout", gtn.summary(r))
+
+    def test_none_means_no_line_in_the_summary(self):
+        from quarter.nickel import gross_to_net as gtn
+
+        r = gtn.prove([self.row("payout", 1000, 2, sid="po_1"), self.row("payment", 1000, 3, "po_1")])
+        self.assertEqual(r["rows_citing_no_payout"], {"rows": 0, "lines": []})
+        self.assertNotIn("cite no payout", gtn.summary(r))
+
+
 if __name__ == "__main__":
     unittest.main()
