@@ -10,6 +10,9 @@ while the version is below 1.0.0 a minor version may change the public interface
   file's hash and the SHA-256 of `SHA256SUMS`. It is the one file `SHA256SUMS` does not list. Sign it with Quarter
   Receipts (`quarter-receipt issue --check close --result PACK/seal.json`); a reader then checks the receipt, the
   seal, `SHA256SUMS` and each file in turn. Quarter Proofs still signs nothing and reaches no network.
+- **`quarter proofs verify-pack PACK`**: is this close pack what was written? Every file against `SHA256SUMS`; a
+  file missing, changed or added is named; the seal must name that `SHA256SUMS` and state the month, verdict, counts
+  and inputs that `index.json` holds. Exit 0 whole, 1 not.
 
 ## 0.3.13 (2026-12-06)
 

@@ -320,5 +320,100 @@ class Seal(unittest.TestCase):
         self.assertTrue(ready["ready"])
 
 
+def whole_pack():
+    """A small pack as it sits on disk: files by path, with its SHA256SUMS and seal."""
+    index = {
+        "month": "2026-11",
+        "ready": False,
+        "counts": {"clear": 1, "review": 1, "not_run": 0},
+        "files": [{"sha256": "a" * 64}],
+    }
+    files = {"index.json": json.dumps(index).encode(), "summary.txt": b"summary\n", "tie-out/answers.csv": b"k,v\n"}
+    sums = "".join(f"{hashlib.sha256(files[n]).hexdigest()}  {n}\n" for n in sorted(files)).encode()
+    sealed = close.seal(index, sums)
+    files["SHA256SUMS"], files["seal.json"] = sums, json.dumps(sealed).encode()
+    return files, sums, sealed
+
+
+class VerifyPack(unittest.TestCase):
+    def test_a_pack_as_written_is_whole(self):
+        files, sums, sealed = whole_pack()
+        self.assertEqual(close.verify(files, sums, sealed), [])
+
+    def test_a_changed_a_missing_and_an_added_file_are_each_named(self):
+        files, sums, sealed = whole_pack()
+        files["tie-out/answers.csv"] += b"x"
+        del files["summary.txt"]
+        files["feed/note.txt"] = b"slipped in"
+        self.assertEqual(
+            close.verify(files, sums, sealed),
+            [
+                "summary.txt: listed in SHA256SUMS and missing from the pack",
+                "tie-out/answers.csv: changed since the pack was made",
+                "feed/note.txt: in the pack folder and not listed in SHA256SUMS",
+            ],
+        )
+
+    def test_a_seal_with_the_right_hash_and_a_flipped_verdict_is_caught(self):
+        files, sums, sealed = whole_pack()
+        for change in ({"ready": True}, {"month": "2026-12"}, {"counts": {"clear": 2, "review": 0, "not_run": 0}}):
+            got = close.verify(files, sums, {**sealed, **change})
+            self.assertEqual(got, ["seal.json states another month, verdict or count than index.json"], change)
+        self.assertEqual(
+            close.verify(files, sums, {**sealed, "inputs": ["b" * 64]}),
+            ["seal.json lists other input files than index.json"],
+        )
+
+    def test_a_rewritten_sha256sums_no_longer_matches_the_seal(self):
+        files, _, sealed = whole_pack()
+        files["tie-out/answers.csv"] = b"k,v\nforged,1\n"
+        forged = "".join(
+            f"{hashlib.sha256(files[n]).hexdigest()}  {n}\n" for n in sorted(files) if n not in close.OUTSIDE_SUMS
+        ).encode()
+        self.assertEqual(
+            close.verify(files, forged, sealed), ["seal.json names another SHA256SUMS than the one in the pack"]
+        )
+
+    def test_no_seal_no_sums_and_a_seal_of_another_kind(self):
+        files, sums, sealed = whole_pack()
+        self.assertEqual(close.verify(files, None, sealed), ["no SHA256SUMS: this is not a close pack"])
+        self.assertEqual(
+            close.verify(files, sums, None), ["no seal.json: the pack was made before seals, or its seal was removed"]
+        )
+        self.assertEqual(close.verify(files, sums, {"format": "other"}), ["seal.json is not a close pack seal"])
+        self.assertEqual(close.verify(files, sums, []), ["seal.json is not a close pack seal"])
+
+    def test_a_sums_file_that_lists_itself_a_path_outside_or_a_line_twice_is_refused(self):
+        files, sums, sealed = whole_pack()
+        line = sums.splitlines(keepends=True)[0]
+        digest = line.split(b"  ")[0]
+        for extra, said in (
+            (digest + b"  seal.json\n", "names a path a pack never holds"),
+            (digest + b"  ../outside.csv\n", "names a path a pack never holds"),
+            (digest + b"  /etc/hosts\n", "names a path a pack never holds"),
+            (line, "is not one hash and one new file name"),
+            (b"nothash  x.csv\n", "is not one hash and one new file name"),
+        ):
+            got = close.verify(files, sums + extra, sealed)
+            self.assertTrue(any(said in p for p in got), (extra, got))
+
+    def test_the_command_reads_a_real_pack_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            files, _, _ = whole_pack()
+            for name, data in files.items():
+                path = Path(tmp) / "pack" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(proofs.main(["verify-pack", str(Path(tmp) / "pack")]), 0)
+            self.assertIn("whole", out.getvalue())
+            (Path(tmp) / "pack" / "summary.txt").write_bytes(b"edited\n")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(proofs.main(["verify-pack", str(Path(tmp) / "pack")]), 1)
+            self.assertIn("summary.txt: changed since the pack was made", out.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(proofs.main(["verify-pack", str(Path(tmp) / "nowhere")]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

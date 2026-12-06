@@ -24,6 +24,7 @@ SHA-256 and what it was read as, and every file the pack could not use. Standard
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from decimal import Decimal
 
@@ -241,6 +242,57 @@ def seal(pack: dict, sums: bytes) -> dict:
         "sha256sums": hashlib.sha256(sums).hexdigest(),
         "inputs": sorted({f["sha256"] for f in pack["files"]}),
     }
+
+
+OUTSIDE_SUMS = ("SHA256SUMS", "seal.json")  # the two files SHA256SUMS cannot list: itself, and the seal that names it
+
+
+def verify(files: dict, sums: bytes | None, sealed: dict | None) -> list:
+    """Every way a pack on disk no longer matches what was written, as plain sentences; empty when it is whole.
+
+    `files` is every file under the pack folder by its POSIX path, as bytes. A file changed, missing or added since
+    the pack was made is a problem; so is a seal that names another SHA256SUMS. A pack with no seal (made before
+    seals existed) is checked against SHA256SUMS alone, and that is said."""
+    if sums is None:
+        return ["no SHA256SUMS: this is not a close pack"]
+    problems, listed = [], {}
+    for n, raw in enumerate(sums.decode("utf-8", "replace").splitlines(), 1):
+        digest, sep, name = raw.partition("  ")
+        if not sep or not re.fullmatch(r"[0-9a-f]{64}", digest) or not name or name in listed:
+            problems.append(f"SHA256SUMS line {n} is not one hash and one new file name")
+            continue
+        if name in OUTSIDE_SUMS or name.startswith("/") or ".." in name.split("/"):
+            problems.append(f"SHA256SUMS line {n} names a path a pack never holds")
+            continue
+        listed[name] = digest
+    for name, digest in listed.items():
+        if name not in files:
+            problems.append(f"{name}: listed in SHA256SUMS and missing from the pack")
+        elif hashlib.sha256(files[name]).hexdigest() != digest:
+            problems.append(f"{name}: changed since the pack was made")
+    for name in sorted(set(files) - set(listed) - set(OUTSIDE_SUMS)):
+        problems.append(f"{name}: in the pack folder and not listed in SHA256SUMS")
+    if sealed is None:
+        problems.append("no seal.json: the pack was made before seals, or its seal was removed")
+    elif not isinstance(sealed, dict) or sealed.get("format") != SEAL_FORMAT:
+        problems.append("seal.json is not a close pack seal")
+    else:
+        if sealed.get("sha256sums") != hashlib.sha256(sums).hexdigest():
+            problems.append("seal.json names another SHA256SUMS than the one in the pack")
+        if sealed.get("files") != len(sums.splitlines()):
+            problems.append("seal.json counts another number of files than SHA256SUMS lists")
+        # The verdict lives in index.json, which SHA256SUMS covers. A seal that says otherwise has been edited.
+        try:
+            index = json.loads(files["index.json"])
+        except (KeyError, ValueError):
+            index = None
+        if not isinstance(index, dict):
+            problems.append("index.json is missing or unreadable, so the seal's verdict cannot be checked")
+        elif any(sealed.get(k) != index.get(k) for k in ("month", "ready", "counts")):
+            problems.append("seal.json states another month, verdict or count than index.json")
+        elif sealed.get("inputs") != sorted({f["sha256"] for f in index.get("files", [])}):
+            problems.append("seal.json lists other input files than index.json")
+    return problems
 
 
 def summary(pack: dict) -> str:

@@ -30,5 +30,15 @@ test -f "$out/tie-out/answers.csv" && test ! -e "$out/flux"
 # seal.json names SHA256SUMS by its hash and is the one file SHA256SUMS does not list: a signature goes over it.
 grep -q "\"sha256sums\":\"$(shasum -a 256 "$out/SHA256SUMS" | cut -c1-64)\"" "$out/seal.json"
 grep -q '"format":"quarter-proofs-close-seal/1"' "$out/seal.json"
-! grep -q 'seal.json' "$out/SHA256SUMS"
+if grep -q 'seal.json' "$out/SHA256SUMS"; then echo "SHA256SUMS lists the seal" >&2; exit 1; fi
+# The pack verifies as written, and stops verifying when one answer changes or the seal's verdict is flipped.
+python3 "$root/python/bin/quarter-proofs" verify-pack "$out" | grep -q ': whole\.'
+cp -R "$out" "$work/edited" && printf 'x' >> "$work/edited/tie-out/answers.csv"
+if python3 "$root/python/bin/quarter-proofs" verify-pack "$work/edited" > /dev/null; then
+  echo "a pack with a changed answer verified" >&2; exit 1
+fi
+cp -R "$out" "$work/flipped" && sed 's/"ready":false/"ready":true/' "$out/seal.json" > "$work/flipped/seal.json"
+if python3 "$root/python/bin/quarter-proofs" verify-pack "$work/flipped" > /dev/null; then
+  echo "a pack with a flipped seal verified" >&2; exit 1
+fi
 echo "close: ok (4 checks to review, flux not run, notes.txt not used; pack in $out)"
