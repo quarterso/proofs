@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.15 (2026-12-06)
+
 - **Fixed: a bank statement that covers part of a month no longer gives a clear month.** `books-bank` and `feed`
   match only books lines dated inside the bank files' dates. Lines outside were counted and left out, and `close`
   could report the month ready with half of it unchecked. Now those lines are listed, `books-bank` and `feed` do not
