@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.14 (2026-12-06)
+
 - **A close pack can be signed.** `quarter proofs close` writes `seal.json` last: the verdict, the counts, each input
   file's hash and the SHA-256 of `SHA256SUMS`. It is the one file `SHA256SUMS` does not list. Sign it with Quarter
   Receipts (`quarter-receipt issue --check close --result PACK/seal.json`); a reader then checks the receipt, the
