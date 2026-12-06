@@ -36,6 +36,7 @@ from quarter.nickel import flux as flux_job
 from quarter.nickel import gross_to_net as gtn
 from quarter.nickel import journal as journal_job
 from quarter.nickel import payouts as nickel
+from quarter.nickel import payroll as payroll_job
 from quarter.nickel import recurring as recurring_job
 from quarter.nickel import schedule as schedule_job
 from quarter.nickel import spend as spend_job
@@ -1056,6 +1057,147 @@ def schedule(args: list[str]) -> int:
     return 0 if result["counts"]["tied"] == len(result["answers"]) else 1
 
 
+def _csv_rows(path: Path, what: str) -> tuple[list[str], list[list[str]]]:
+    """A CSV you keep: its header, lower case, and its rows."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            rows = list(csv.reader(fh))
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise Refused(f"{path.name}: cannot read {what} as a CSV ({e})") from None
+    if not rows:
+        raise Refused(f"{path.name}: {what} is empty")
+    return [c.strip().casefold() for c in rows[0]], rows[1:]
+
+
+def _day(text: str) -> str | None:
+    """A date as people write it in a register: YYYY-MM-DD or MM/DD/YYYY. None when it is neither."""
+    text = text.strip()
+    found = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", text)
+    if found:
+        text = f"{found[3]}-{int(found[1]):02d}-{int(found[2]):02d}"
+    try:
+        return text if len(text) == 10 and date.fromisoformat(text) else None
+    except ValueError:
+        return None
+
+
+def _payroll_register(path: Path) -> list[dict]:
+    """The pay runs of a payroll register: a `pay_date` column, optionally `period_end`, and one column per component."""
+    head, rows = _csv_rows(path, "the payroll register")
+    if "pay_date" not in head:
+        raise Refused(f"{path.name}: the payroll register needs a `pay_date` column and one column per component")
+    dates = {c: head.index(c) for c in ("pay_date", "period_end") if c in head}
+    parts = [(i, c) for i, c in enumerate(head) if c and c not in dates]
+    if not parts or len({c for _, c in parts}) != len(parts):
+        raise Refused(f"{path.name}: the payroll register needs component columns, each named once")
+    out = []
+    for n, row in enumerate(rows, 2):
+        if not any(c.strip() for c in row):
+            continue
+        run: dict = {"line": n, "pay_date": None, "period_end": None, "amounts": {}}
+        for name, i in dates.items():
+            text = row[i].strip() if len(row) > i else ""
+            run[name] = _day(text) if text else None
+            if text and run[name] is None:
+                raise Refused(f"{path.name} line {n}: {name} reads {text!r}; write a date as YYYY-MM-DD or MM/DD/YYYY")
+        for i, name in parts:
+            text = row[i].strip() if len(row) > i else ""
+            digits = text.replace("$", "").replace(",", "").replace(" ", "")
+            if digits.startswith("(") and digits.endswith(")"):
+                digits = "-" + digits[1:-1]
+            try:
+                value = Decimal(digits or "0")
+            except InvalidOperation:
+                value = Decimal("nan")
+            if not value.is_finite():
+                raise Refused(f"{path.name} line {n}: the {name} amount reads {text!r}")
+            run["amounts"][name] = value
+        out.append(run)
+    return out
+
+
+def _payroll_map(path: Path) -> list[dict]:
+    """Which account and side each register component posts to: a CSV with `component`, `account` and `side` columns."""
+    head, rows = _csv_rows(path, "the payroll map")
+    if any(c not in head for c in ("component", "account", "side")):
+        raise Refused(f"{path.name}: the payroll map needs `component`, `account` and `side` columns")
+    at = {c: head.index(c) for c in ("component", "account", "side")}
+    out = []
+    for n, row in enumerate(rows, 2):
+        if not any(c.strip() for c in row):
+            continue
+        got = {c: (row[i].strip() if len(row) > i else "") for c, i in at.items()}
+        got["component"], got["side"] = got["component"].casefold(), got["side"].casefold()
+        if not got["component"] or not got["account"] or got["side"] not in payroll_job.SIDES:
+            raise Refused(f"{path.name} line {n}: needs a component, an account and a side (debit or credit)")
+        out.append(got)
+    return out
+
+
+def payroll(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs payroll",
+        description="Does the payroll register tie to the ledger? Gross, each tax and net pay, each on its own.",
+    )
+    parser.add_argument(
+        "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"
+    )
+    parser.add_argument("--register", required=True, help="the payroll register: a CSV, one row per pay run")
+    parser.add_argument("--map", required=True, help="a CSV of component, account and side (debit or credit)")
+    parser.add_argument("--from", dest="start", required=True, help="the first day of the period, YYYY-MM-DD")
+    parser.add_argument("--to", dest="end", required=True, help="the last day of the period, YYYY-MM-DD")
+    parser.add_argument(
+        "--by",
+        choices=payroll_job.BY,
+        default="pay_date",
+        help="the date that places a pay run in the period (default pay_date)",
+    )
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: payroll next to the first file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    for flag, value in (("--from", a.start), ("--to", a.end)):
+        if _day(value) != value:
+            print(f"quarter: {flag} {value}: give a day as YYYY-MM-DD", file=sys.stderr)
+            return 2
+    try:
+        items: list = []
+        shas: list[str] = []
+        for name in a.books:
+            got, sha = _ledger(Path(name))
+            items += got
+            shas.append(sha)
+        runs, mapping = _payroll_register(Path(a.register)), _payroll_map(Path(a.map))
+        inputs = {
+            "files_sha256": shas,
+            "register_sha256": hashlib.sha256(Path(a.register).read_bytes()).hexdigest(),
+            "map_sha256": hashlib.sha256(Path(a.map).read_bytes()).hexdigest(),
+        }
+        try:
+            result = payroll_job.check(items, runs, mapping, a.start, a.end, a.by, Path(a.register).name, inputs)
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.books[0]), a.out, "payroll")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [payroll_job.csv_row(x) for x in result["answers"]], payroll_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(payroll_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every component of the register)")
+    return 0 if result["counts"]["tied"] == len(result["answers"]) else 1
+
+
 def _w9_names(path: Path) -> list[str]:
     """The vendor names in a W-9 list: a CSV you keep, with a header naming a `vendor` (or `name`) column."""
     try:
@@ -1160,6 +1302,7 @@ def main(args: list[str]) -> int:
         "anomalies": anomalies,
         "1099": vendors_1099,
         "schedule": schedule,
+        "payroll": payroll,
     }
     if not args or args[0] not in jobs:
         print(
@@ -1177,7 +1320,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"
             "       quarter proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]\n"
             "       quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]\n"
-            "       quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]",
+            "       quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]\n"
+            "       quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2
