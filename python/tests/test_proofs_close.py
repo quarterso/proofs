@@ -330,13 +330,21 @@ class Seal(unittest.TestCase):
         self.assertTrue(ready["ready"])
 
 
-def whole_pack():
-    """A small pack as it sits on disk: files by path, with its SHA256SUMS and seal."""
+def whole_pack(**change):
+    """A small pack as it sits on disk: files by path, with its SHA256SUMS and seal. `change` edits the index."""
+    checks = [
+        {"check": "tie-out", "blocking": True, "state": "clear"},
+        {"check": "books-bank", "blocking": True, "state": "review"},
+        {"check": "feed", "blocking": True, "state": "clear"},
+        {"check": "flux", "blocking": False, "state": "not_run"},
+    ]
     index = {
         "month": "2026-11",
         "ready": False,
-        "counts": {"clear": 1, "review": 1, "not_run": 0},
+        "counts": {"clear": 2, "review": 1, "not_run": 1},
         "files": [{"sha256": "a" * 64}],
+        "checks": checks,
+        **change,
     }
     files = {"index.json": json.dumps(index).encode(), "summary.txt": b"summary\n", "tie-out/answers.csv": b"k,v\n"}
     sums = "".join(f"{hashlib.sha256(files[n]).hexdigest()}  {n}\n" for n in sorted(files)).encode()
@@ -423,6 +431,60 @@ class VerifyPack(unittest.TestCase):
             self.assertIn("summary.txt: changed since the pack was made", out.getvalue())
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(proofs.main(["verify-pack", str(Path(tmp) / "nowhere")]), 2)
+
+
+class IndexAgreesWithItself(unittest.TestCase):
+    """A forger who rewrites index.json, SHA256SUMS and the seal together still has to write an index that adds up."""
+
+    def problems(self, **change):
+        files, sums, sealed = whole_pack(**change)
+        return close.verify(files, sums, sealed)
+
+    def checks(self, **edits):
+        rows = json.loads(whole_pack()[0]["index.json"])["checks"]
+        return [{**r, **edits.get(r["check"], {})} for r in rows]
+
+    def test_a_blocking_check_marked_advisory_fails(self):
+        got = self.problems(checks=self.checks(**{"books-bank": {"blocking": False}}))
+        self.assertEqual(got, ["index.json marks books-bank as not blocking; it always blocks"])
+
+    def test_ready_with_a_blocking_check_not_run_fails(self):
+        got = self.problems(
+            ready=True,
+            checks=self.checks(feed={"state": "not_run"}),
+            counts={"clear": 1, "review": 1, "not_run": 2},
+        )
+        self.assertEqual(got, ["index.json's verdict is not what its blocking checks add up to"])
+
+    def test_a_blocking_check_missing_or_listed_twice_fails(self):
+        rows = self.checks()
+        gone = [r for r in rows if r["check"] != "tie-out"]
+        got = self.problems(checks=gone, counts={"clear": 1, "review": 1, "not_run": 1})
+        self.assertEqual(got, ["index.json holds the blocking check tie-out 0 time(s), not once"])
+        twice = [*rows, rows[0]]
+        got = self.problems(checks=twice, counts={"clear": 3, "review": 1, "not_run": 1})
+        self.assertEqual(got, ["index.json holds the blocking check tie-out 2 time(s), not once"])
+
+    def test_counts_that_do_not_add_up_fail(self):
+        got = self.problems(counts={"clear": 3, "review": 0, "not_run": 1})
+        self.assertEqual(got, ["index.json's counts are not what its checks add up to"])
+
+    def test_a_ready_month_whose_checks_are_all_clear_is_whole(self):
+        clear = self.checks(**{"books-bank": {"state": "clear"}})
+        self.assertEqual(self.problems(ready=True, checks=clear, counts={"clear": 3, "review": 0, "not_run": 1}), [])
+
+    def test_not_ready_while_every_blocking_check_is_clear_also_fails(self):
+        clear = self.checks(**{"books-bank": {"state": "clear"}})
+        got = self.problems(ready=False, checks=clear, counts={"clear": 3, "review": 0, "not_run": 1})
+        self.assertEqual(got, ["index.json's verdict is not what its blocking checks add up to"])
+
+    def test_an_index_with_no_checks_or_not_listed_in_sha256sums_fails(self):
+        self.assertEqual(self.problems(checks="none"), ["index.json holds no list of checks"])
+        files, sums, _ = whole_pack()
+        unlisted = b"".join(ln for ln in sums.splitlines(keepends=True) if not ln.endswith(b"  index.json\n"))
+        sealed = close.seal(json.loads(files["index.json"]), unlisted)
+        got = close.verify(files, unlisted, sealed)
+        self.assertIn("index.json is not listed in SHA256SUMS, so nothing holds the verdict in place", got)
 
 
 if __name__ == "__main__":

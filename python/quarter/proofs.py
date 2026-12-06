@@ -692,7 +692,10 @@ def close(args: list[str]) -> int:
 def verify_pack(args: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quarter proofs verify-pack",
-        description="Is this close pack what was written? Every file against SHA256SUMS, and SHA256SUMS against the seal.",
+        description=(
+            "Is this close pack what was written? Every file against SHA256SUMS, SHA256SUMS against the seal, and "
+            "the index against itself. This proves the pack agrees with itself; only a receipt proves who made it."
+        ),
     )
     parser.add_argument("pack", help="a folder `quarter proofs close` wrote")
     parser.add_argument("--json", action="store_true", help="print the result as JSON instead of the summary")

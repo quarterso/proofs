@@ -287,11 +287,40 @@ def verify(files: dict, sums: bytes | None, sealed: dict | None) -> list:
         except (KeyError, ValueError):
             index = None
         if not isinstance(index, dict):
-            problems.append("index.json is missing or unreadable, so the seal's verdict cannot be checked")
+            pass  # said once, below, where the index is checked against itself
+        elif "index.json" not in listed:
+            problems.append("index.json is not listed in SHA256SUMS, so nothing holds the verdict in place")
         elif any(sealed.get(k) != index.get(k) for k in ("month", "ready", "counts")):
             problems.append("seal.json states another month, verdict or count than index.json")
         elif sealed.get("inputs") != sorted({f["sha256"] for f in index.get("files", [])}):
             problems.append("seal.json lists other input files than index.json")
+    problems += _index_problems(files)
+    return problems
+
+
+def _index_problems(files: dict) -> list:
+    """Where index.json disagrees with itself. The blocking checks are the code's own (BLOCKING), not the index's
+    flag: an index that marks tie-out as advisory, or leaves it out, cannot make a month ready."""
+    try:
+        index = json.loads(files["index.json"])
+    except (KeyError, ValueError):
+        return ["index.json is missing or unreadable"]
+    checks = index.get("checks") if isinstance(index, dict) else None
+    if not isinstance(checks, list) or not all(isinstance(c, dict) for c in checks):
+        return ["index.json holds no list of checks"]
+    states = [c.get("state") for c in checks]
+    problems = []
+    for name in BLOCKING:
+        rows = [c for c in checks if c.get("check") == name]
+        if len(rows) != 1:
+            problems.append(f"index.json holds the blocking check {name} {len(rows)} time(s), not once")
+        elif rows[0].get("blocking") is not True:
+            problems.append(f"index.json marks {name} as not blocking; it always blocks")
+    clear = all(any(c.get("check") == name and c.get("state") == "clear" for c in checks) for name in BLOCKING)
+    if index.get("ready") is not clear:
+        problems.append("index.json's verdict is not what its blocking checks add up to")
+    if index.get("counts") != {s: states.count(s) for s in STATES}:
+        problems.append("index.json's counts are not what its checks add up to")
     return problems
 
 
