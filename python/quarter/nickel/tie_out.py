@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Does the ledger tie to the trial balance? Each account's ledger total against its trial balance line.
+
+  tied       the ledger total equals the trial balance.
+  explained  they differ, and every cent of the difference is one of the reasons below, each citing its lines.
+  differs    they differ and some of the difference has no reason: the unexplained amount is shown, never rounded
+             and never netted against another account.
+
+Reasons a difference is explained:
+
+  dated_after_trial_balance  ledger lines dated after the day the trial balance stands at.
+  duplicated_entry           an entry posted twice (same account, day and amount, the second copy of one entry), when
+                             the extra copies add up to exactly what is left of the difference.
+
+The ledger total is every ledger line of the account, plus its balance in the opening trial balance when one is
+given (then only lines dated after that opening day count). The difference is ledger minus trial balance, debits
+positive. Two accounts whose unexplained amounts are equal and opposite are named to each other, as one missing or
+misposted entry between them would show; that is a pointer, not an explanation, and both stay `differs`. Each
+answer cites the trial balance row and the ledger rows it rests on. Amounts stay in minor units. Standard library
+only, Python 3.9 or later.
+"""
+
+from __future__ import annotations
+
+import re
+
+from quarter import money
+from quarter.nickel import flux
+
+FORMAT = "quarter-proofs-tie-out/1"
+KINDS = ("differs", "explained", "tied")
+COLUMNS = (
+    "kind",
+    "account",
+    "currency",
+    "ledger_minor",
+    "trial_balance_minor",
+    "difference_minor",
+    "explained_minor",
+    "unexplained_minor",
+    "trial_balance_line",
+    "reasons",
+    "lines",
+    "offset_by",
+    "why",
+)
+_COPY = re.compile(r"^(.*)-(\d+)$")
+
+
+def balances(items: list) -> tuple:
+    """A trial balance's lines as ({(account, currency): (minor, where)}, the day it stands at)."""
+    out: dict = {}
+    days: set = set()
+    for i in items:
+        rec = i.get("record") or {}
+        if rec.get("type") != "trial_balance_line":
+            continue
+        key = (rec.get("account"), (rec.get("currency") or "USD").upper())
+        if key in out:
+            raise ValueError(f"the trial balance names {key[0]} twice")
+        where = f"{i.get('file') or 'trial balance'} line {i.get('line')}"
+        out[key] = (int(rec["balance_minor"]), where)
+        days.add(str(rec.get("as_of"))[:10])
+    if not out:
+        raise ValueError("the trial balance has no lines")
+    if len(days) != 1:
+        raise ValueError("the trial balance stands at more than one day")
+    return out, days.pop()
+
+
+def _cite(ln: dict) -> str:
+    return f"{ln['file']} line {ln['line']}" if ln.get("line") is not None else ln["where"]
+
+
+def _copies(lines: list) -> list:
+    """Groups of lines that are one entry posted more than once: same day and amount, ids differing by a copy number."""
+    ids = {ln["entry"] for ln in lines}
+    groups: dict = {}
+    for ln in lines:
+        m = _COPY.match(ln["entry"])
+        base = m.group(1) if m and m.group(1) in ids else ln["entry"]
+        groups.setdefault((base, ln["day"], ln["minor"]), []).append(ln)
+    return [g for _, g in sorted(groups.items()) if len(g) > 1]
+
+
+def check(
+    books_items: list, closing_items: list, opening_items: list | None = None, inputs: dict | None = None
+) -> dict:
+    """Every account of the ledger or the trial balance, answered once."""
+    closing, as_of = balances(closing_items)
+    opening, opened = balances(opening_items) if opening_items else ({}, None)
+    if opened is not None and opened >= as_of:
+        raise ValueError(f"the opening trial balance ({opened}) is not before the closing one ({as_of})")
+    lines = [ln for ln in flux.lines(books_items) if len(ln["day"]) == 10]
+    if not lines:
+        raise ValueError("the books have no ledger lines")
+    before = [ln for ln in lines if opened is not None and ln["day"] <= opened]
+    lines = [ln for ln in lines if opened is None or ln["day"] > opened]
+    by: dict = {}
+    for ln in lines:
+        by.setdefault((ln["account"], ln["currency"]), []).append(ln)
+
+    answers = []
+    for key in sorted(set(by) | set(closing) | set(opening), key=lambda k: (str(k[0]), k[1])):
+        account, currency = key
+        own = sorted(by.get(key, []), key=lambda ln: (ln["day"], ln["file"], ln["line"] or 0, ln["entry"]))
+        start = opening.get(key, (0, None))[0]
+        ledger = start + sum(ln["minor"] for ln in own)
+        stated, row = closing.get(key, (0, None))
+        difference = ledger - stated
+        explained = []
+        late = [ln for ln in own if ln["day"] > as_of]
+        if late:
+            explained.append(
+                {
+                    "reason": "dated_after_trial_balance",
+                    "amount_minor": sum(ln["minor"] for ln in late),
+                    "lines": [_cite(ln) for ln in late],
+                }
+            )
+        left = difference - sum(e["amount_minor"] for e in explained)
+        groups = _copies([ln for ln in own if ln["day"] <= as_of])
+        extra = [(sum(ln["minor"] for ln in g[1:]), g) for g in groups]
+        chosen = []
+        if left and extra:
+            if sum(v for v, _ in extra) == left:
+                chosen = extra
+            else:
+                alone = [e for e in extra if e[0] == left]
+                chosen = alone if len(alone) == 1 else []
+        if chosen:
+            explained.append(
+                {
+                    "reason": "duplicated_entry",
+                    "amount_minor": sum(v for v, _ in chosen),
+                    "lines": [_cite(ln) for _, g in chosen for ln in g],
+                }
+            )
+        unexplained = difference - sum(e["amount_minor"] for e in explained)
+        kind = "tied" if difference == 0 else "explained" if unexplained == 0 else "differs"
+        answers.append(
+            {
+                "kind": kind,
+                "account": account,
+                "currency": currency,
+                "ledger_minor": ledger,
+                "trial_balance_minor": stated,
+                "difference_minor": difference,
+                "explained": explained,
+                "unexplained_minor": unexplained,
+                "trial_balance_line": row,
+                "in_ledger": bool(own) or key in opening,
+                "possible_duplicates": len(groups),
+                "offset_by": None,
+                "why": "",
+            }
+        )
+
+    # One entry missing or misposted between two accounts leaves equal and opposite amounts: name each to the other.
+    open_ = [a for a in answers if a["kind"] == "differs"]
+    for a in open_:
+        twins = [
+            b
+            for b in open_
+            if b is not a and b["currency"] == a["currency"] and b["unexplained_minor"] == -a["unexplained_minor"]
+        ]
+        same = [b for b in open_ if b["currency"] == a["currency"] and b["unexplained_minor"] == a["unexplained_minor"]]
+        if len(twins) == 1 and len(same) == 1:
+            a["offset_by"] = twins[0]["account"]
+    for a in answers:
+        a["why"] = _why(a, as_of)
+
+    order = {kind: n for n, kind in enumerate(KINDS)}
+    answers.sort(key=lambda a: (order[a["kind"]], str(a["account"]), a["currency"]))
+    return {
+        "format": FORMAT,
+        "as_of": as_of,
+        "opening": opened,
+        "ties": all(a["kind"] == "tied" for a in answers),
+        "counts": {kind: sum(1 for a in answers if a["kind"] == kind) for kind in KINDS},
+        "lines_before_opening": len(before),
+        "answers": answers,
+        "inputs": inputs or {},
+    }
+
+
+def _why(a: dict, as_of: str) -> str:
+    cur = a["currency"]
+    f = lambda v: money.fmt(v, cur, sign=True)
+    head = f"ledger {f(a['ledger_minor'])}, trial balance {f(a['trial_balance_minor'])}"
+    if a["trial_balance_line"] is None:
+        head += " (not in the trial balance)"
+    elif not a["in_ledger"]:
+        head += " (no ledger line)"
+    if a["kind"] == "tied":
+        return head
+    parts = []
+    for e in a["explained"]:
+        n = len(e["lines"])
+        if e["reason"] == "dated_after_trial_balance":
+            parts.append(f"{f(e['amount_minor'])} in {n} line(s) dated after {as_of}")
+        else:
+            parts.append(f"{f(e['amount_minor'])} from an entry posted more than once ({n} lines)")
+    text = f"{head}, a difference of {f(a['difference_minor'])}"
+    if parts:
+        text += ": " + "; ".join(parts)
+    if a["unexplained_minor"]:
+        text += f"; {f(a['unexplained_minor'])} unexplained"
+        if a["offset_by"]:
+            text += f", equal and opposite to {a['offset_by']}"
+        if a["possible_duplicates"] and not any(e["reason"] == "duplicated_entry" for e in a["explained"]):
+            text += f"; {a['possible_duplicates']} entry or entries look posted twice but do not add up to it"
+    return text
+
+
+def csv_row(a: dict) -> dict:
+    row = {k: a[k] for k in COLUMNS if k in a}
+    row["explained_minor"] = sum(e["amount_minor"] for e in a["explained"])
+    row["reasons"] = "; ".join(e["reason"] for e in a["explained"])
+    row["lines"] = "; ".join(ln for e in a["explained"] for ln in e["lines"])
+    return row
+
+
+def summary(result: dict) -> str:
+    c = result["counts"]
+    span = f"at {result['as_of']}" if not result["opening"] else f"from {result['opening']} to {result['as_of']}"
+    head = (
+        f"Ledger against the trial balance {span}: {c['tied']} account(s) tie, {c['explained']} differ with every "
+        f"cent explained, {c['differs']} differ with an amount unexplained."
+    )
+    if result["ties"]:
+        head += " The ledger ties to the trial balance."
+    if result["lines_before_opening"]:
+        head += f" {result['lines_before_opening']} ledger line(s) on or before the opening day were left out."
+    lines = [head]
+    for a in result["answers"]:
+        if a["kind"] != "tied":
+            cited = [a["trial_balance_line"]] if a["trial_balance_line"] else []
+            cited += [ln for e in a["explained"] for ln in e["lines"]]
+            lines.append(f"- {a['kind']}: {a['account']}: {a['why']} ({'; '.join(cited) or 'no line to cite'})")
+    return "\n".join(lines)

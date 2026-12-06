@@ -56,6 +56,7 @@ python3 -I python/bin/quarter-proofs recurring FILE... [--out DIR] [--fees FILE]
 python3 -I python/bin/quarter-proofs spend FILE... --rules RULES.toml [--month YYYY-MM] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs tie-out BOOKS... --trial-balance TB [--opening TB] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs ap FILE... [--days N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]
@@ -97,6 +98,13 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   kept apart. A `duplicate` is two books lines of one amount within `--days` business days where the bank shows the
   amount fewer times, the usual mark of a feed reconnected. Every other unmatched line is listed as `books_only` or
   `bank_only`, so nothing is netted or dropped. Exit 1 when there is any answer.
+- **tie-out**: `tied`, `explained`, `differs`. Does the ledger tie to the trial balance? Each account's ledger total
+  against its trial balance line, debits positive. A difference is `explained` only when every cent has a reason that
+  cites its rows: ledger lines dated after the trial balance's day, or an entry posted twice whose extra copies add up
+  to exactly what is left. Anything else is `differs`, with the unexplained amount shown whole. Two accounts off by
+  equal and opposite amounts are named to each other, which points at one entry between them and explains nothing.
+  A journal that was never posted to the ledger shows this way. Give `--opening` when the ledger does not start at
+  zero. Exit 1 unless every account ties.
 - **ap**: `bank_changed`, `duplicate`, `paid`. Did we pay a vendor twice, or pay into a new bank account? Every bill
   payment in the files gets one answer. `bank_changed` is a vendor paid into an account it was never paid into before,
   after earlier payments elsewhere (compared by Quarter Ingest's account fingerprint, never the number); confirm it

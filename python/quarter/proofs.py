@@ -37,6 +37,7 @@ from quarter.nickel import payouts as nickel
 from quarter.nickel import recurring as recurring_job
 from quarter.nickel import spend as spend_job
 from quarter.nickel import table, webhooks
+from quarter.nickel import tie_out as tie_job
 
 NEEDS_A_LOOK = ("late", "short", "over", "missing", "not_proved", "failed")
 HINT_PAYOUTS = (
@@ -522,6 +523,71 @@ def feed(args: list[str]) -> int:
     return 1 if result["answers"] else 0
 
 
+def _trial_balance(path: Path) -> tuple[list[dict], str]:
+    """A trial balance export's items and hash."""
+    items, sha = _run(path, None)
+    if not items or any((i.get("record") or {}).get("type") != "trial_balance_line" for i in items):
+        raise Refused(
+            f"{path.name}: not a trial balance Quarter Ingest reads (it needs Quarter Ingest 0.3.5 or newer); "
+            "give the trial balance your books software writes"
+        )
+    return items, sha
+
+
+def tie_out(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs tie-out",
+        description="Does the ledger tie to the trial balance? Each account, with every difference explained or shown.",
+    )
+    parser.add_argument(
+        "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"
+    )
+    parser.add_argument("--trial-balance", required=True, help="the trial balance export the ledger should tie to")
+    parser.add_argument("--opening", help="the trial balance at the start, when the ledger does not begin at zero")
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: tie-out next to the first file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    try:
+        items: list = []
+        shas: list[str] = []
+        for name in a.books:
+            got, sha = _ledger(Path(name))
+            items += got
+            shas.append(sha)
+        closing, sha = _trial_balance(Path(a.trial_balance))
+        shas.append(sha)
+        opening = None
+        if a.opening:
+            opening, sha = _trial_balance(Path(a.opening))
+            shas.append(sha)
+        try:
+            result = tie_job.check(items, closing, opening, inputs={"files_sha256": shas})
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.books[0]), a.out, "tie-out")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [tie_job.csv_row(x) for x in result["answers"]], tie_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(tie_job.summary(result))
+        print(
+            f"Answers: {folder} (answers.csv and answers.jsonl: every account, its difference and the lines behind it)"
+        )
+    return 0 if result["ties"] else 1
+
+
 def ap(args: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quarter proofs ap",
@@ -795,6 +861,7 @@ def main(args: list[str]) -> int:
         "spend": spend,
         "books-bank": books_bank,
         "feed": feed,
+        "tie-out": tie_out,
         "ap": ap,
         "journal": journal,
         "flux": flux,
@@ -809,6 +876,7 @@ def main(args: list[str]) -> int:
             "       quarter proofs spend FILE... [--rules FILE] [--month YYYY-MM] [--out DIR] [--json]\n"
             "       quarter proofs books-bank BOOKS.csv BANK... --account NAME [--days N] [--out DIR] [--json]\n"
             "       quarter proofs feed BOOKS.csv BANK... --account NAME [--days N] [--gap N] [--out DIR] [--json]\n"
+            "       quarter proofs tie-out BOOKS... --trial-balance TB [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs ap FILE... [--days N] [--out DIR] [--json]\n"
             "       quarter proofs journal RECON.csv [PAYOUTS.csv] [--account KEY=NAME]... [--out DIR] [--json]\n"
             "       quarter proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]\n"
