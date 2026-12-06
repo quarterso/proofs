@@ -314,6 +314,16 @@ class Seal(unittest.TestCase):
             close.seal(SEAL_PACK, changed)["sha256sums"], close.seal(SEAL_PACK, SEAL_SUMS)["sha256sums"]
         )
 
+    def test_the_same_pack_gives_the_same_seal_bytes_and_the_seal_holds_no_time_host_or_path(self):
+        once = json.dumps(close.seal(SEAL_PACK, SEAL_SUMS), sort_keys=True, separators=(",", ":"))
+        files = list(reversed(SEAL_PACK["files"]))
+        again = json.dumps(close.seal({**SEAL_PACK, "files": files}, SEAL_SUMS), sort_keys=True, separators=(",", ":"))
+        self.assertEqual(once, again)
+        self.assertEqual(
+            sorted(close.seal(SEAL_PACK, SEAL_SUMS)),
+            ["counts", "files", "format", "inputs", "month", "ready", "sha256sums"],
+        )
+
     def test_the_verdict_is_in_the_seal_so_a_signature_covers_it(self):
         ready = close.seal({**SEAL_PACK, "ready": True}, SEAL_SUMS)
         self.assertNotEqual(ready, close.seal(SEAL_PACK, SEAL_SUMS))
