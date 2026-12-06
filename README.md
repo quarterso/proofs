@@ -47,6 +47,8 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **The same itemized reconciliation report** (and the Payouts report) for `proofs journal`.
 - **A general ledger export holding two months** (or one export per month) for `proofs flux`.
 - **A general ledger export** for `proofs anomalies`.
+- **A general ledger export and a schedule you keep** (a CSV with `account` and `amount` columns) for
+  `proofs schedule`.
 - **A general ledger export with a transaction type and name on each line** for `proofs 1099`, and, if you keep
   one, a CSV of the vendors with a W-9 on file.
 
@@ -65,6 +67,7 @@ python3 -I python/bin/quarter-proofs journal RECON.csv [PAYOUTS.csv] [--account 
 python3 -I python/bin/quarter-proofs flux BOOKS... [--month YYYY-MM] [--against YYYY-MM] [--pct N] [--min AMOUNT] [--top N] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -143,6 +146,13 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   `--limit`; an entry dated on a weekend; an entry of at least `--round` (default 1,000) in whole thousands (a weak signal
   on its own, listed last: rent and salaries are round too); and, with
   `--rare N` (off by default, as every account is rare on a short ledger), lines to an account used at most N times.
+- **schedule**: `differs`, `not_in_ledger`, `tied`. Does a schedule you keep (prepaids, accruals, fixed assets,
+  deferred revenue) tie to the ledger on `--as-of`? Each account's rows are added up and set against that account's
+  ledger balance on the day: every line dated on or before it, plus its line in `--opening` when the ledger does not
+  begin at zero. A schedule is written in positive numbers, so a positive total ties to a credit balance of the same
+  size and the answer says which side the ledger is on. Lines dated after the day are left out and counted. An
+  account the ledger does not have is `not_in_ledger`, never a zero balance. Nothing is netted or explained away: an
+  account ties or shows its difference whole.
 - **1099**: `no_w9`, `over`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
   which of them are not on your W-9 list (`--w9`, a CSV with a `vendor` or `name` column)? A payment is a ledger entry
   of a paying type (an expense, a check, a bill payment) with a name on it; a bill counts when it is paid. Card and
