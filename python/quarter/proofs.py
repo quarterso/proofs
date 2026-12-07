@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import hashlib
 import io
 import json
@@ -86,6 +87,20 @@ def _read(path: Path, kind: str | None) -> tuple[list, str]:
         return files.read(path, kind), hashlib.sha256(data).hexdigest()
     except (files.ReadRefused, files.ContractUnknown, files.BinaryMissing) as e:
         raise Refused(f"{path.name}: {e}") from None
+
+
+def _cited(got: list, name, names: list) -> list:
+    """Records (or raw items) of one of several files, cited by the path as given when two of the files share a base
+    name.
+
+    Files are told apart by their name in every answer and in the overlap merge (recurring.dedupe, ap). Two different
+    files called payments.ach or transactions.csv, one per month folder, would otherwise be taken for one file and
+    their lines merged or dropped."""
+    base = [Path(n).name for n in names]
+    if len(set(base)) == len(base):
+        return got
+    # Records from the readers module, or the readers' raw items (general ledgers): both carry the file's name.
+    return [{**r, "file": str(name)} if isinstance(r, dict) else dataclasses.replace(r, file=str(name)) for r in got]
 
 
 def _run(path: Path, kind: str | None) -> tuple[list[dict], str]:
@@ -350,7 +365,7 @@ def recurring(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.files:
             got, sha = _read(Path(name), None)
-            records += got
+            records += _cited(got, name, a.files)
             shas.append(sha)
         folder = _folder(Path(a.files[0]), a.out, "recurring")
     except Refused as e:
@@ -398,7 +413,7 @@ def spend(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.files:
             got, sha = _read(Path(name), None)
-            records += got
+            records += _cited(got, name, a.files)
             shas.append(sha)
         folder = _folder(Path(a.files[0]), a.out, "spend")
     except Refused as e:
@@ -450,7 +465,7 @@ def books_bank(args: list[str]) -> int:
         shas: list[str] = [books_sha]
         for name in a.bank:
             got, sha = _read(Path(name), None)
-            records += [r for r in got if r.side == "bank"]
+            records += [r for r in _cited(got, name, a.bank) if r.side == "bank"]
             shas.append(sha)
         folder = _folder(Path(a.books), a.out, "books-bank")
     except Refused as e:
@@ -509,7 +524,7 @@ def feed(args: list[str]) -> int:
         shas: list[str] = [books_sha]
         for name in a.bank:
             got, sha = _read(Path(name), None)
-            records += [r for r in got if r.side == "bank"]
+            records += [r for r in _cited(got, name, a.bank) if r.side == "bank"]
             shas.append(sha)
         folder = _folder(Path(a.books), a.out, "feed")
     except Refused as e:
@@ -563,7 +578,7 @@ def tie_out(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.books:
             got, sha = _ledger(Path(name))
-            items += got
+            items += _cited(got, name, a.books)
             shas.append(sha)
         closing, sha = _trial_balance(Path(a.trial_balance))
         shas.append(sha)
@@ -752,11 +767,16 @@ def ap(args: list[str]) -> int:
     try:
         records: list = []
         shas: list[str] = []
+        repeated: list[str] = []
+        # Files that share a name are cited by the path given (_cited). The same bytes given twice are read once.
         for name in a.files:
             got, sha = _read(Path(name), None)
             if not any(r.type == "bill_payment" for r in got):
                 raise Refused(f"{Path(name).name}: no vendor payments in it; give the payment files your bank sent")
-            records += got
+            if sha in shas:
+                repeated.append(str(name))
+                continue
+            records += _cited(got, name, a.files)
             shas.append(sha)
         folder = _folder(Path(a.files[0]), a.out, "ap")
     except Refused as e:
@@ -764,6 +784,7 @@ def ap(args: list[str]) -> int:
         return 2
 
     result = ap_job.check(records, days=a.days, inputs={"files_sha256": shas})
+    result["files_read_twice"] = repeated
     folder.mkdir(parents=True, exist_ok=True)
     table.write_csv(folder / "answers.csv", [ap_job.csv_row(x) for x in result["answers"]], ap_job.COLUMNS)
     (folder / "answers.jsonl").write_text(
@@ -774,6 +795,8 @@ def ap(args: list[str]) -> int:
         print(json.dumps(result, indent=1, sort_keys=False))
     else:
         print(ap_job.summary(result))
+        if repeated:
+            print(f"- The same bytes were given more than once and read once: {', '.join(repeated)}.")
         print(f"Answers: {folder} (answers.csv and answers.jsonl: every payment and the lines it cites)")
     return 1 if result["counts"]["bank_changed"] or result["counts"]["duplicate"] else 0
 
@@ -877,7 +900,7 @@ def flux(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.books:
             got, sha = _ledger(Path(name))
-            items += got
+            items += _cited(got, name, a.books)
             shas.append(sha)
         try:
             result = flux_job.check(items, a.month, a.against, a.pct, floor, inputs={"files_sha256": shas}, top=a.top)
@@ -962,7 +985,7 @@ def anomalies(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.books:
             got, sha = _ledger(Path(name))
-            items += got
+            items += _cited(got, name, a.books)
             shas.append(sha)
         try:
             result = anomalies_job.check(
@@ -1076,7 +1099,7 @@ def schedule(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.books:
             got, sha = _ledger(Path(name))
-            items += got
+            items += _cited(got, name, a.books)
             shas.append(sha)
         rows = _schedule_rows(Path(a.schedule))
         inputs = {"files_sha256": shas, "schedule_sha256": hashlib.sha256(Path(a.schedule).read_bytes()).hexdigest()}
@@ -1145,7 +1168,7 @@ def aging(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.books:
             got, sha = _ledger(Path(name))
-            items += got
+            items += _cited(got, name, a.books)
             shas.append(sha)
         aged, aging_sha = _aging_file(Path(a.aging))
         inputs = {"files_sha256": shas, "aging_sha256": aging_sha}
@@ -1292,7 +1315,7 @@ def payroll(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.books:
             got, sha = _ledger(Path(name))
-            items += got
+            items += _cited(got, name, a.books)
             shas.append(sha)
         runs, mapping = _payroll_register(Path(a.register)), _payroll_map(Path(a.map))
         inputs = {
@@ -1379,7 +1402,7 @@ def vendors_1099(args: list[str]) -> int:
         shas: list[str] = []
         for name in a.books:
             got, sha = _ledger(Path(name))
-            items += got
+            items += _cited(got, name, a.books)
             shas.append(sha)
         inputs = {"files_sha256": shas}
         names = None

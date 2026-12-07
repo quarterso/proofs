@@ -158,6 +158,18 @@ class Amounts(unittest.TestCase):
         self.assertIn("line 4", a["new_line"])
         self.assertEqual(len(a["lines"]), 3)
 
+    def test_a_rise_in_two_steps_is_the_whole_rise_with_each_step(self):
+        # 10.00, 10.00, 12.00, 15.00, 15.00: before, "rose from 12.00 to 15.00" and a change of 3.00; the first 2.00 hid.
+        amounts = [(1, 1000), (2, 1000), (3, 1200), (4, 1500), (5, 1500)]
+        r = recurring.check([rec("STREAMCO", f"2026-0{m}-05", -a, m + 1) for m, a in amounts])
+        a = one(r, "price_rise")
+        self.assertEqual((a["old_amount_minor"], a["new_amount_minor"], a["change_minor"]), (1000, 1500, 500))
+        self.assertEqual((a["old_line"], a["new_line"]), ("bank.csv line 3", "bank.csv line 5"))
+        self.assertIn("rose from 10.00 USD (bank.csv line 3) to 15.00 USD (bank.csv line 5), 5.00 USD in all", a["why"])
+        self.assertIn(
+            "in 2 steps: 10.00 USD to 12.00 USD (bank.csv line 4), 12.00 USD to 15.00 USD (bank.csv line 5)", a["why"]
+        )
+
     def test_a_fluctuating_utility_is_variable_not_price_rise(self):
         r = recurring.check(
             [
@@ -199,6 +211,16 @@ class Direction(unittest.TestCase):
         )
         self.assertEqual(one(r, "recurring")["direction"], "out")
         self.assertEqual(one(r, "refund")["direction"], "in")
+
+    def test_refunds_of_different_sizes_are_totalled_and_each_named(self):
+        # Before: "20.00 back on 2026-04-10" for refunds of 20.00 on 03-10 and 300.00 on 04-10.
+        charges = [rec("GYMCO", f"2026-0{m}-01", -5000, m) for m in range(1, 6)]
+        r = recurring.check(charges + [rec("GYMCO", "2026-03-10", 2000, 20), rec("GYMCO", "2026-04-10", 30000, 21)])
+        a = one(r, "refund")
+        self.assertEqual((a["amount_minor"], a["count"]), (32000, 2))
+        self.assertIn("GYMCO 320.00 USD back in 2 lines (20.00 USD on 2026-03-10, 300.00 USD on 2026-04-10)", a["why"])
+        single = one(recurring.check(charges + [rec("GYMCO", "2026-03-10", 2000, 20)]), "refund")
+        self.assertIn("GYMCO 20.00 USD back on 2026-03-10, the opposite way", single["why"])
 
     def test_fees_duplicates_and_rises_say_out(self):
         r = recurring.check(

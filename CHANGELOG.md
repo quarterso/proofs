@@ -9,7 +9,12 @@ while the version is below 1.0.0 a minor version may change the public interface
 - **flux**: a month whose lines cancel out is no longer called empty. An account with +8,000.00 and -8,000.00 in
   November read "stopped: nothing in 2026-11" beside its own two November lines; it now reads "0.00 USD net in 2026-11
   (2 line(s) that cancel out)". The kind is unchanged: the net activity did stop.
-
+- **recurring**: a price rise is the whole rise. A charge that went 10.00, 12.00, 15.00 was told as "rose from 12.00
+  to 15.00" with a change of 3.00, and the first 2.00 was not shown. Now `old_amount_minor` is the first amount,
+  `change_minor` the whole rise, and the why names every step.
+- **recurring**: refunds for a recurring payee are totalled and each is named. Refunds of 20.00 and 300.00 were told as
+  "20.00 back on" the day of the 300.00 one. Now `amount_minor` is the total (320.00) and the why lists each amount
+  and day.
 - **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
   its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
   check with a blank Name vanished from the answers and the summary.
@@ -23,6 +28,17 @@ while the version is below 1.0.0 a minor version may change the public interface
   name a payout the payouts report does not hold, and rows that name no payout, are listed with their lines, named in
   the summary's first line, and make the command exit 1. Before, gross to net listed them and journal said nothing:
   on the shipped fixtures po_GTN5NoPayout (67.67) never appeared in the journal's output.
+- **Files that share a name are two files**: every command that reads several files now cites them by the path given
+  when two share a base name (oct/transactions.csv and nov/transactions.csv, or the same General Ledger.csv saved in
+  two folders). The readers name a file by its base name, and the overlap merges told files apart by it. Before:
+  - **ap**: the second payments.ach lost its payments as repeats of the first's. On the shipped example, 3 of 6
+    payments vanished, the bank change and the duplicate among them, and the command exited 0 with "0 to a new
+    account". The same bytes given twice are now read once and said.
+  - **spend, recurring, books-bank, feed**: two overlapping statement downloads that share a name were not merged.
+    June spend on the shipped checking statement doubled (4,044.54 for 2,022.27), and recurring called 8 lines
+    duplicate charges.
+  - **1099, flux, anomalies, schedule, aging, payroll, tie-out**: the same ledger export saved in two folders was counted
+    twice. On the 1099 example a vendor paid 450.00 came out over a 600.00 threshold.
 
 ## 0.3.16 (2026-12-06)
 
