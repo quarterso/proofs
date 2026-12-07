@@ -15,7 +15,10 @@ Each check ends in one of three states. `clear`: it ran and found nothing to loo
 answers to look at; its count is in the index and its answers are in its own folder. `not_run`: an input is missing
 or the job refused it, with the reason. A check that did not run is never shown as clear.
 
-Tie-out, books-bank and feed are blocking: the month is ready only when all three ran and are clear. Flux,
+Tie-out, books-bank and feed are blocking: the month is ready only when all three ran and are clear. A blocking check
+speaks for the month only when its files reach into it: tie-out needs a closing trial balance dated on the month's
+last day, and books-bank and feed need a bank line dated in the month. Files that stop before the month (or start after it) leave
+those checks not run, so November's files never make March ready. Flux,
 anomalies, payouts and gross-to-net are advisory: they inform a reviewer and never block, but their answers are counted and always shown, so a
 ready month with advisory answers says how many there are to look at. Nothing is recomputed here: each number is the job's own. The log names every file by its
 SHA-256 and what it was read as, and every file the pack could not use. Standard library only, Python 3.9 or later.
@@ -26,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import date, timedelta
 from decimal import Decimal
 
 from quarter.nickel import anomalies, books_bank, feed, flux, gross_to_net, payouts, tie_out
@@ -47,6 +51,13 @@ MODULES = {
     "payouts": payouts,
     "gross-to-net": gross_to_net,
 }
+
+
+def _last_day(month: str) -> str:
+    """The last day of a YYYY-MM month, as YYYY-MM-DD."""
+    year, mon = int(month[:4]), int(month[5:7])
+    nxt = date(year + mon // 12, mon % 12 + 1, 1)
+    return (nxt - timedelta(days=1)).isoformat()
 
 
 def _types(items: list) -> set:
@@ -164,6 +175,12 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
     else:
         if not balances:
             done["tie-out"] = not_run("no trial balance in the folder", ledger_files)
+        elif balances[-1][0] != _last_day(month):
+            done["tie-out"] = not_run(
+                f"the closing trial balance stands at {balances[-1][0]}, not at {_last_day(month)}, the last day of "
+                f"{month}; give the one for {month}'s close",
+                names,
+            )
         elif len(balances) > 2:
             done["tie-out"] = not_run(
                 "more than two trial balances in the folder; keep the opening and the closing one", names
@@ -175,8 +192,17 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
             opening = balances[0][1]["items"] if len(balances) == 2 else None
             done["tie-out"] = attempt("tie-out", ledger_files + names, lambda: tie_out.check(ledger, closing, opening))
         known = [n for n, _ in books_bank.accounts(ledger)]
+        bank_days = sorted(
+            str((i.get("record") or {}).get("occurred_at") or (i.get("record") or {}).get("day") or "")[:10]
+            for i in bank
+        )
         if not bank:
             why = "no bank statement in the folder"
+        elif not any(d[:7] == month for d in bank_days):
+            why = (
+                f"the bank files have no line in {month} (they run {bank_days[0]} to {bank_days[-1]}), so they do not "
+                f"show the month; give the statement for {month}"
+            )
         elif not account:
             why = "name the bank account with --account"
         elif account not in known:
