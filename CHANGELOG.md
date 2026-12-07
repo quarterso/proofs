@@ -16,8 +16,8 @@ while the version is below 1.0.0 a minor version may change the public interface
     listed with its row (`single_lines`, and a line in the summary).
   - **flux:** a single line counts in its account's month, as every line does, and its citation says
     "(partner unknown)".
-  - **journal:** does not apply. It builds entries from a gross-to-net report, never from a ledger, so it never sees
-    a single line.
+  - **journal:** builds its entries from a gross-to-net report, not from a ledger, so its entries hold no single
+    line.
   Before, each single line was taken as a complete entry of one line.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
