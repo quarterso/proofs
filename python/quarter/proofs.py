@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -127,15 +128,40 @@ def _run(path: Path, kind: str | None, accounts: str | None = None) -> tuple[lis
     return items, hashlib.sha256(data).hexdigest()
 
 
+# The start of Quarter Ingest's refusal of a ledger it reads only with its Account List (--accounts).
+NEEDS_ACCOUNTS = "import the account list first"
+
+
+def _books_with(path: Path, accounts: str) -> tuple[dict, list[dict]]:
+    """A general ledger read as books with its QuickBooks Account List, as quarter.files.run reads any file.
+
+    quarter.files is Quarter Ingest's vendored client and is never edited here, so this one call is made beside it,
+    with the same binary, the same contract check and the same refusal in Quarter Ingest's own words."""
+    args = [files.binary(), "read", "--format", "jsonl", "--schema-version", "--as", "books"]
+    args += ["--accounts", str(accounts), "--", str(path)]
+    done = subprocess.run(args, capture_output=True, text=True, timeout=files.TIMEOUT_SECONDS, check=False)
+    if done.returncode != 0:
+        raise files.ReadRefused(
+            done.stderr.strip().removeprefix("quarter-ingest: ") or f"exit status {done.returncode}"
+        )
+    lines = done.stdout.splitlines()
+    head = json.loads(lines[0]) if lines else {}
+    if head.get("contract") not in files.CONTRACTS:
+        raise files.ContractUnknown(
+            f"unknown record contract {head.get('contract')!r}; this reader knows {sorted(files.CONTRACTS)}"
+        )
+    return head, [json.loads(line) for line in lines[1:]]
+
+
 def _with_accounts(path: Path, accounts: str | None) -> tuple[dict, list[dict]]:
     """A file refused as a whole, read as books: with the Account List when Quarter Ingest asks for one and it was
     given. Any other refusal is raised as Quarter Ingest words it for books."""
     try:
         return files.run(path, "books")
     except files.ReadRefused as e:
-        if not accounts or files.NEEDS_ACCOUNTS not in str(e):
+        if not accounts or NEEDS_ACCOUNTS not in str(e):
             raise
-    return files.run(path, "books", accounts=accounts)
+    return _books_with(path, accounts)
 
 
 def _ledger(path: Path, accounts: str | None = None) -> tuple[list[dict], str]:
