@@ -77,6 +77,9 @@ def lines(items: list) -> list:
         if per_file[fkey] <= seen.get(key, 0):
             continue
         seen[key] = per_file[fkey]
+        # Quarter Ingest marks a line "single" when it could not pair it (Xero Account Transactions): a real line of
+        # its account, but not a complete entry. Its citation says so.
+        single = rec.get("entry_basis") == "single"
         out.append(
             {
                 "account": rec.get("account"),
@@ -84,7 +87,9 @@ def lines(items: list) -> list:
                 "day": day,
                 "month": day[:7],
                 "minor": int(rec["amount_minor"]),
-                "where": f"{i.get('file') or 'books'} entry {rec.get('entry') or n}",
+                "where": f"{i.get('file') or 'books'} entry {rec.get('entry') or n}"
+                + (" (partner unknown)" if single else ""),
+                "single": single,
                 "file": i.get("file") or "books",
                 "line": i.get("line"),
                 "entry": str(rec.get("entry") or n),

@@ -6,6 +6,19 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **A line whose partner is unknown is never read as a whole entry.** Quarter Ingest marks a line `entry_basis`
+  `"single"` when it could not pair it (Xero Account Transactions has no transaction id). Such a line is real money
+  in its account, but only part of an entry. Per job:
+  - **anomalies:** a single line is never half of a duplicate. Single lines are left out of the duplicate check and
+    counted (`single_lines`, and a line in the summary). Round, weekend and under-limit judge each single line alone,
+    and the why says "(one line; the rest of its entry is unknown)".
+  - **1099:** a single line of a paying type is never read as a payment. It is left out of every vendor's total and
+    listed with its row (`single_lines`, and a line in the summary).
+  - **flux:** a single line counts in its account's month, as every line does, and its citation says
+    "(partner unknown)".
+  - **journal:** does not apply. It builds entries from a gross-to-net report, never from a ledger, so it never sees
+    a single line.
+  Before, each single line was taken as a complete entry of one line.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance

@@ -23,6 +23,10 @@ says so (Credit Card Expense) or when it credits an account you name with --card
 card. A debit card payment out of a bank account looks like any other bank payment in a ledger, so it is counted
 unless you name its account.
 
+A line Quarter Ingest marks "single" (its partner is unknown, as in Xero Account Transactions) is half an entry at most,
+so its debits are not a payment: one of a paying type is never counted, and each is listed with its row
+(`single_lines`).
+
 A payment that names no one cannot be added to any vendor's total. It is never dropped: each one dated in the year (or
 with no date) is listed with its row and amount, and the command asks for a look until the books name the payee.
 
@@ -125,9 +129,14 @@ def check(
     vendors: dict = {}
     not_counted: dict = {}
     unnamed: list = []
+    halves: list = []
     undated = 0
     for (file, entry), group in sorted(entries.items()):
         party, kind = who.get((file, entry), (None, None))
+        if any(ln.get("single") for ln in group) and (kind or "").casefold() in PAYING:
+            # Half an entry at most: its debits are not a payment, so it is listed and never counted.
+            halves += [f"{file}:{ln['line']}" if ln["line"] is not None else ln["where"] for ln in group]
+            continue
         if (kind or "").casefold() not in PAYING:
             if party and kind:
                 not_counted[kind] = not_counted.get(kind, 0) + 1
@@ -234,6 +243,7 @@ def check(
         "undated_payments": undated,
         "unnamed_payments": sorted(unnamed, key=lambda u: (u["day"] or "", u["where"])),
         "types_not_counted": dict(sorted(not_counted.items())),
+        "single_lines": sorted(halves),
         "basis": BASIS,
         "answers": answers,
         "inputs": inputs or {},
@@ -269,6 +279,12 @@ def summary(result: dict) -> str:
         out.append(
             f"- {len(unnamed)} payment(s) of {shown} name no one, so no vendor's total holds them: {cited}. "
             "Name the payee in the books and run this again."
+        )
+    halves = result.get("single_lines") or []
+    if halves:
+        cited = " ".join(halves[:25]) + (" and more" if len(halves) > 25 else "")
+        out.append(
+            f"- {len(halves)} line(s) have no known partner (entry_basis single), so none is read as a payment: {cited}."
         )
     if result["types_not_counted"]:
         shown = ", ".join(f"{k} ({n})" for k, n in result["types_not_counted"].items())

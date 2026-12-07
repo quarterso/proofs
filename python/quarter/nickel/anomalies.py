@@ -17,7 +17,11 @@ The books are general ledger exports read by Quarter Ingest (kind books, type le
 line in two exports counts once. Duplicates compare every line, account by account, so a repeated smaller line inside
 a larger entry is found; a pair of entries is still one answer. The other checks judge an entry by its largest line, so
 the two sides of one transaction are not flagged twice. Nothing here says an entry is wrong: each answer is a question to ask,
-with the entries cited. Amounts stay in minor units. Standard library only, Python 3.9 or later.
+with the entries cited.
+
+A line Quarter Ingest marks "single" (its partner is unknown, as in Xero Account Transactions) is a real line but not a
+complete entry. It is never half of a duplicate: single lines are left out of the duplicate check and counted
+(`single_lines`). The other checks judge it alone, and its citation and why say its partner is unknown. Amounts stay in minor units. Standard library only, Python 3.9 or later.
 """
 
 from __future__ import annotations
@@ -72,9 +76,13 @@ def check(
     entries = _entries(lines)
     answers: list = []
 
-    # Duplicates: the same signed amount to the same account, from different entries, within `days` days.
+    # Duplicates: the same signed amount to the same account, from different entries, within `days` days. A line whose
+    # partner is unknown is never half of a duplicate.
+    single = [ln for ln in lines if ln.get("single")]
     by_key: dict = {}
     for ln in lines:
+        if ln.get("single"):
+            continue
         by_key.setdefault((ln["account"], ln["minor"], ln["currency"]), []).append(ln)
     pairs: dict = {}
     for (account, minor, cur), group in by_key.items():
@@ -104,6 +112,7 @@ def check(
         top = max(group, key=lambda x: (abs(x["minor"]), str(x["account"])))
         cur, size, day = top["currency"], abs(top["minor"]), top["day"]
         accounts = ", ".join(sorted({str(x["account"]) for x in group}))
+        alone = " (one line; the rest of its entry is unknown)" if any(x.get("single") for x in group) else ""
         step = money.to_minor(Decimal(1000), cur)  # whole thousands in the entry's own currency
         if limit_major is not None:
             limit = money.to_minor(limit_major, cur)
@@ -117,7 +126,8 @@ def check(
                         cur,
                         where,
                         "",
-                        f"{f(size, cur)} on {day} ({accounts}), {f(limit - size, cur)} under the {f(limit, cur)} limit",
+                        f"{f(size, cur)} on {day} ({accounts}), {f(limit - size, cur)} under the {f(limit, cur)} limit"
+                        + alone,
                     )
                 )
         if size >= money.to_minor(round_major, cur) and size % step == 0:
@@ -130,14 +140,21 @@ def check(
                     cur,
                     where,
                     "",
-                    f"{f(size, cur)} on {day} ({accounts}), in whole thousands",
+                    f"{f(size, cur)} on {day} ({accounts}), in whole thousands" + alone,
                 )
             )
         if date.fromisoformat(day).weekday() >= 5:
             name = "Saturday" if date.fromisoformat(day).weekday() == 5 else "Sunday"
             answers.append(
                 _answer(
-                    "weekend", day, accounts, size, cur, where, "", f"{f(size, cur)} ({accounts}) dated {day}, a {name}"
+                    "weekend",
+                    day,
+                    accounts,
+                    size,
+                    cur,
+                    where,
+                    "",
+                    f"{f(size, cur)} ({accounts}) dated {day}, a {name}" + alone,
                 )
             )
 
@@ -171,6 +188,8 @@ def check(
         "period_from": days_seen[0],
         "period_to": days_seen[-1],
         "entries": len(entries),
+        # Lines whose partner is unknown: real lines, never compared as duplicates.
+        "single_lines": len(single),
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "answers": answers,
         "inputs": inputs or {},
@@ -189,4 +208,10 @@ def summary(result: dict) -> str:
         + (", ".join(shown) or "nothing to ask about")
         + "."
     )
-    return "\n".join([head] + [f"- {a['kind'].replace('_', ' ')}: {a['why']}" for a in result["answers"]])
+    out = [head] + [f"- {a['kind'].replace('_', ' ')}: {a['why']}" for a in result["answers"]]
+    if result.get("single_lines"):
+        out.append(
+            f"- {result['single_lines']} line(s) have no known partner (entry_basis single): not compared as "
+            "duplicates; the other checks judge each one alone."
+        )
+    return "\n".join(out)
