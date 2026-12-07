@@ -6,12 +6,18 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.19 (2026-12-07)
+
 - **after-close: did a closed month change after you closed it?** `quarter proofs after-close CLOSED_TB LATER_TB`
   compares the trial balance you closed on with one exported later at the same day, account by account: `changed`,
   `new`, `gone` or `same`, with both balances, the change and the line on each trial balance. Exit 1 when any account
   moved, 0 when none did, 2 when refused (different days, the same file twice, not a trial balance). An example
   with planted changes is in `examples/after-close`. Both exports must use the same basis (accrual or cash) and
   report settings; the summary says so whenever an account moved.
+- **On real exports.** Run through Quarter Ingest 0.3.8 on the trial balances of two public demo companies, each
+  against a byte-different copy of itself (no account moved: 28 in the Xero US demo company at 2026-12-31, 46 in
+  the QuickBooks Online sample company at 2026-12-06) and against a copy with planted changes (each changed
+  account found, with both lines). Two exports of one day from the books software itself are not tried yet.
 
 ## 0.3.18 (2026-12-07)
 
