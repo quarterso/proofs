@@ -190,9 +190,12 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   `not_separable` and never tied, since one over and one under would hide. A run belongs to the period by its pay
   date, or by `--by period_end`; runs outside are left out and counted, and a run with no such date is refused. A
   ledger line with no date on a component's side stops that component tying.
-- **1099**: `no_w9`, `over`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
+- **1099**: `no_w9`, `over`, `mixed_currency`, `undated`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
   which of them are not on your W-9 list (`--w9`, a CSV with a `vendor` or `name` column)? A payment is a ledger entry
-  of a paying type (an expense, a check, a bill payment) with a name on it; a bill counts when it is paid. Card and
+  of a paying type (an expense, a check, a bill payment) with a name on it; a bill counts when it is paid. A payment
+  that names no one is listed with its row and amount and the command asks for a look; a vendor under the threshold
+  on its dated payments, with payments that have no date and could bring it over, is `undated`, never `under`; a vendor
+  paid in more than one currency is `mixed_currency`, since the threshold is in US dollars and nothing is converted. Card and
   processor payments are left out of the total and listed with their rows: the IRS Instructions for Forms 1099-MISC
   and 1099-NEC say the payment settlement entity reports those on Form 1099-K. An entry is a card payment when its
   type says so, when it credits an account named like a credit card, or one you name with `--card-account`. The

@@ -76,12 +76,58 @@ class Totals(unittest.TestCase):
             "2026-04-01", 70000, "e-2", "Alder Design", currency="JPY"
         )
         got = {a["currency"]: (a["kind"], a["threshold_minor"]) for a in run(items)["answers"]}
-        self.assertEqual(got, {"USD": ("over", 60000), "JPY": ("over", 600)})
+        self.assertEqual(got, {"USD": ("over", 60000), "JPY": ("mixed_currency", 600)})
+
+    def test_a_vendor_paid_in_two_currencies_under_in_each_is_mixed_never_under(self):
+        items = pay("2026-03-01", 40000, "e-1", "Alder Design") + pay(
+            "2026-04-01", 30000, "e-2", "Alder Design", currency="CAD"
+        )
+        r = run(items)
+        got = {a["currency"]: (a["kind"], a["paid_minor"]) for a in r["answers"]}
+        self.assertEqual(got, {"USD": ("mixed_currency", 40000), "CAD": ("mixed_currency", 30000)})
+        usd = next(a for a in r["answers"] if a["currency"] == "USD")
+        self.assertIn("Also paid 300.00 CAD in 2026. The threshold is in US dollars", usd["why"])
+        self.assertEqual(r["counts"]["under"], 0)
+        self.assertIn("2 paid in more than one currency", vendors.summary(r))
+
+    def test_a_card_only_currency_does_not_make_a_vendor_mixed(self):
+        items = pay("2026-03-01", 40000, "e-1", "Alder Design") + pay(
+            "2026-04-01", 30000, "e-2", "Alder Design", currency="CAD", kind="Credit Card Expense"
+        )
+        got = {a["currency"]: a["kind"] for a in run(items)["answers"]}
+        self.assertEqual(got, {"USD": "under", "CAD": "card_only"})
 
     def test_a_payment_with_no_date_is_counted_apart_never_dropped_silently(self):
         r = run(pay("", 90000, "e-1", "Alder Design") + pay("2026-03-01", 10000, "e-2", "Alder Design"))
         self.assertEqual(r["undated_payments"], 1)
         self.assertIn("1 payment(s) with no date", vendors.summary(r))
+
+    def test_a_payment_that_names_no_one_is_listed_with_its_row_never_dropped(self):
+        items = pay("2026-11-02", 500000, "e-1", None) + pay("2026-03-01", 10000, "e-2", "Alder Design")
+        items += pay("2026-04-01", 70000, "e-3", "", kind="Credit Card Expense", other="Company Credit Card")
+        r = run(items)
+        self.assertEqual(
+            r["unnamed_payments"], [{"day": "2026-11-02", "where": "books.csv:10", "currency": "USD", "minor": 500000}]
+        )
+        self.assertIn(
+            "1 payment(s) of 5,000.00 USD name no one, so no vendor's total holds them: books.csv:10.",
+            vendors.summary(r),
+        )
+        self.assertEqual(run(pay("2025-11-02", 500000, "e-1", None))["unnamed_payments"], [])
+
+    def test_a_vendor_under_on_dated_payments_with_undated_ones_that_reach_it_is_not_proved_under(self):
+        r = run(pay("", 55000, "e-1", "Alder Design") + pay("2026-03-01", 10000, "e-2", "Alder Design"))
+        a = by_vendor(r)["Alder Design"]
+        self.assertEqual(
+            (a["kind"], a["paid_minor"], a["undated_payments"], a["undated_minor"]), ("undated", 10000, 1, 55000)
+        )
+        self.assertEqual(a["undated_lines"], ["books.csv:10"])
+        self.assertIn("could bring it to the threshold", a["why"])
+        self.assertIn("1 not proved under (payments with no date)", vendors.summary(r))
+        small = by_vendor(run(pay("", 100, "e-1", "Alder Design") + pay("2026-03-01", 10000, "e-2", "Alder Design")))
+        self.assertEqual(small["Alder Design"]["kind"], "under")
+        only = by_vendor(run(pay("", 90000, "e-1", "Alder Design")))["Alder Design"]
+        self.assertEqual((only["kind"], only["payments"]), ("undated", 0))
 
     def test_the_same_line_in_two_exports_counts_once(self):
         items = pay("2026-03-01", 70000, "e-1", "Alder Design") + pay(
@@ -108,7 +154,9 @@ class Cards(unittest.TestCase):
 
     def test_card_only_is_never_over_whatever_the_amount(self):
         r = run(pay("2026-04-01", 9000000, "e-1", "Alder Design", kind="Credit Card Expense"))
-        self.assertEqual(r["counts"], {"no_w9": 0, "over": 0, "under": 0, "card_only": 1})
+        self.assertEqual(
+            r["counts"], {"no_w9": 0, "over": 0, "mixed_currency": 0, "undated": 0, "under": 0, "card_only": 1}
+        )
 
 
 class W9(unittest.TestCase):
