@@ -73,9 +73,16 @@ python3 -I python/bin/quarter-proofs 1099 BOOKS... --year YYYY --threshold AMOUN
 python3 -I python/bin/quarter-proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
+
+Every command that reads a general ledger (books-bank, feed, tie-out, close, flux, anomalies, 1099, schedule,
+payroll and aging) also takes `--accounts FILE`: the QuickBooks Online Account List export (Reports, Account List,
+export as CSV). QuickBooks Online's current general ledger, the one with a Distribution account column, writes each
+amount in its account's own sense, so Quarter Ingest reads it only with that list. Without it, the ledger is refused
+in Quarter Ingest's own words, naming the export to run.
 
 ## What it answers and what it refuses
 
@@ -111,7 +118,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   kept apart. A `duplicate` is two books lines of one amount within `--days` business days where the bank shows the
   amount fewer times, the usual mark of a feed reconnected. Every other unmatched line is listed as `books_only` or
   `bank_only`, so nothing is netted or dropped. Exit 1 when there is any answer.
-- **tie-out**: `tied`, `explained`, `differs`. Does the ledger tie to the trial balance? Each account's ledger total
+- **tie-out**: `tied`, `explained`, `differs`, `periods_differ`. Does the ledger tie to the trial balance? Each account's ledger total
   against its trial balance line, debits positive. A difference is `explained` only when every cent has a reason that
   cites its rows: ledger lines dated after the trial balance's day, or an entry posted twice whose extra copies add up
   to exactly what is left. Anything else is `differs`, with the unexplained amount shown whole. Two accounts off by
@@ -185,6 +192,14 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   netted: equal totals with any customer apart are `total_offset`, never a tie; its line begins "Does not tie:" and
   says how much the ledger is over the aging and how much under, summed over the answers below. Each currency is its own answer.
   Exit 0 only when everything ties.
+- **ap-aging**: the same answers as `aging`, for a payables aging summary (QuickBooks Online A/P Aging Summary CSV or
+  Xero Aged Payables .xlsx, read by Quarter Ingest 0.3.8 as `payable_aging_line`) against the A/P control account.
+  One answer per vendor. A/P is a credit account: 1,200.00 owed to a vendor is a 1,200.00 credit balance. A vendor's
+  debit balance (a credit the vendor owes back) is negative in the aging and a debit in the ledger, and stays on its
+  own row; it is never set against another vendor. (`ap` is a different check: duplicate ACH payments.)
+  Both aging checks start the control account from the ledger's own opening balance when the ledger states one and
+  no `--opening` trial balance is given, and say so; that opening balance names no party, so no party ties while it
+  stands.
 - **payroll**: `differs`, `not_separable`, `not_mapped`, `not_in_ledger`, `tied_on_side`, `tied`. Does the payroll register tie to
   the ledger? The register has one row per pay run with a `pay_date`, optionally a `period_end`, and a column per
   component (gross, employee_taxes, employer_taxes, net, any others). The map says which account and side each
@@ -198,7 +213,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   `not_separable` and never tied, since one over and one under would hide. A run belongs to the period by its pay
   date, or by `--by period_end`; runs outside are left out and counted, and a run with no such date is refused. A
   ledger line with no date on a component's side stops that component tying.
-- **1099**: `no_w9`, `over`, `mixed_currency`, `undated`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
+- **1099**: `no_w9`, `over`, `mixed_currency`, `undated`, `unproved`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
   which of them are not on your W-9 list (`--w9`, a CSV with a `vendor` or `name` column)? A payment is a ledger entry
   of a paying type (an expense, a check, a bill payment) with a name on it; a bill counts when it is paid. A payment
   that names no one is listed with its row and amount and the command asks for a look; a vendor under the threshold

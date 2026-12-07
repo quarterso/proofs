@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -104,27 +105,82 @@ def _cited(got: list, name, names: list) -> list:
     return [{**r, "file": str(name)} if isinstance(r, dict) else dataclasses.replace(r, file=str(name)) for r in got]
 
 
-def _run(path: Path, kind: str | None) -> tuple[list[dict], str]:
-    """The reader's raw records for one file (as the readers print them), and the file's hash."""
+def _run(path: Path, kind: str | None, accounts: str | None = None) -> tuple[list[dict], str]:
+    """The reader's raw records for one file (as the readers print them), and the file's hash.
+
+    A ledger Quarter Ingest reads only with its Account List is read again with --accounts when one was given; without
+    one, Quarter Ingest's own refusal, which names the export to run, is the answer."""
     try:
         data = path.read_bytes()
     except FileNotFoundError:
         raise Refused(f"{path.name}: no such file") from None
+    if accounts and not Path(accounts).is_file():
+        raise Refused(f"--accounts {accounts}: no such file")
     try:
-        _head, items = files.run(path, kind)
+        try:
+            _head, items = files.run(path, kind)
+        except files.ReadRefused:
+            if kind not in (None, "books"):
+                raise
+            _head, items = _with_accounts(path, accounts)
     except (files.ReadRefused, files.ContractUnknown, files.BinaryMissing) as e:
         raise Refused(f"{path.name}: {str(e).removeprefix('quarter-files: ')}") from None
     return items, hashlib.sha256(data).hexdigest()
 
 
-def _ledger(path: Path) -> tuple[list[dict], str]:
+# The start of Quarter Ingest's refusal of a ledger it reads only with its Account List (--accounts).
+NEEDS_ACCOUNTS = "import the account list first"
+
+
+def _books_with(path: Path, accounts: str) -> tuple[dict, list[dict]]:
+    """A general ledger read as books with its QuickBooks Account List, as quarter.files.run reads any file.
+
+    quarter.files is Quarter Ingest's vendored client and is never edited here, so this one call is made beside it,
+    with the same binary, the same contract check and the same refusal in Quarter Ingest's own words."""
+    args = [files.binary(), "read", "--format", "jsonl", "--schema-version", "--as", "books"]
+    args += ["--accounts", str(accounts), "--", str(path)]
+    done = subprocess.run(args, capture_output=True, text=True, timeout=files.TIMEOUT_SECONDS, check=False)
+    if done.returncode != 0:
+        raise files.ReadRefused(
+            done.stderr.strip().removeprefix("quarter-ingest: ") or f"exit status {done.returncode}"
+        )
+    lines = done.stdout.splitlines()
+    head = json.loads(lines[0]) if lines else {}
+    if head.get("contract") not in files.CONTRACTS:
+        raise files.ContractUnknown(
+            f"unknown record contract {head.get('contract')!r}; this reader knows {sorted(files.CONTRACTS)}"
+        )
+    return head, [json.loads(line) for line in lines[1:]]
+
+
+def _with_accounts(path: Path, accounts: str | None) -> tuple[dict, list[dict]]:
+    """A file refused as a whole, read as books: with the Account List when Quarter Ingest asks for one and it was
+    given. Any other refusal is raised as Quarter Ingest words it for books."""
+    try:
+        return files.run(path, "books")
+    except files.ReadRefused as e:
+        if not accounts or NEEDS_ACCOUNTS not in str(e):
+            raise
+    return _books_with(path, accounts)
+
+
+def _ledger(path: Path, accounts: str | None = None) -> tuple[list[dict], str]:
     """A general ledger export's items and hash. A trial balance holds balances, not entries, so it is refused."""
-    items, sha = _run(path, None)
+    items, sha = _run(path, None, accounts)
     if any((i.get("record") or {}).get("type") == "trial_balance_line" for i in items):
         raise Refused(f"{path.name}: a trial balance, not a general ledger; give the ledger your books software writes")
     if not items or any(i.get("kind") != "books" for i in items):
         raise Refused(f"{path.name}: not a general ledger export; give the ledger your books software writes")
     return items, sha
+
+
+def _accounts_option(parser: argparse.ArgumentParser) -> None:
+    """--accounts: the QuickBooks Online Account List, for a general ledger that Quarter Ingest reads only with it."""
+    parser.add_argument(
+        "--accounts",
+        metavar="FILE",
+        help="the QuickBooks Online Account List export (CSV), for a ledger with a Distribution account column",
+    )
 
 
 def _refuse_non_payout_ids(records, name: str) -> None:
@@ -447,6 +503,7 @@ def books_bank(args: list[str]) -> int:
     parser.add_argument("--days", type=int, default=3, help="business days a line may take to clear (default 3)")
     parser.add_argument("--out", help="a new or empty folder for the answers (default: books-bank next to the books)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -455,7 +512,7 @@ def books_bank(args: list[str]) -> int:
         print(f"quarter: --days {a.days}: give zero or more business days", file=sys.stderr)
         return 2
     try:
-        items, books_sha = _ledger(Path(a.books))
+        items, books_sha = _ledger(Path(a.books), a.accounts)
         names = books_job.accounts(items)
         known = [n for n, _ in names]
         if a.account not in known:
@@ -504,6 +561,7 @@ def feed(args: list[str]) -> int:
     )
     parser.add_argument("--out", help="a new or empty folder for the answers (default: feed next to the books)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -515,7 +573,7 @@ def feed(args: list[str]) -> int:
         print(f"quarter: --gap {a.gap}: give one or more business days", file=sys.stderr)
         return 2
     try:
-        items, books_sha = _ledger(Path(a.books))
+        items, books_sha = _ledger(Path(a.books), a.accounts)
         names = books_job.accounts(items)
         if a.account not in [n for n, _ in names]:
             listed = ", ".join(f"{n!r} ({c} lines)" for n, c in names)
@@ -570,6 +628,7 @@ def tie_out(args: list[str]) -> int:
     parser.add_argument("--opening", help="the trial balance at the start, when the ledger does not begin at zero")
     parser.add_argument("--out", help="a new or empty folder for the answers (default: tie-out next to the first file)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -578,7 +637,7 @@ def tie_out(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _ledger(Path(name))
+            got, sha = _ledger(Path(name), a.accounts)
             items += _cited(got, name, a.books)
             shas.append(sha)
         closing, sha = _trial_balance(Path(a.trial_balance))
@@ -681,6 +740,7 @@ def close(args: list[str]) -> int:
     )
     parser.add_argument("--out", help="a new or empty folder for the pack (default: close next to the folder)")
     parser.add_argument("--json", action="store_true", help="print the index as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -703,7 +763,7 @@ def close(args: list[str]) -> int:
         for path in names:
             sha = hashlib.sha256(path.read_bytes()).hexdigest()
             try:
-                items, _ = _run(path, None)
+                items, _ = _run(path, None, a.accounts)
                 found.append((path.name, sha, items, None))
             except Refused as e:
                 found.append((path.name, sha, None, str(e).removeprefix(f"{path.name}: ")))
@@ -932,6 +992,7 @@ def flux(args: list[str]) -> int:
     parser.add_argument("--top", type=int, default=5, help="how many top movers to rank, 0 to 50 (default 5)")
     parser.add_argument("--out", help="a new or empty folder for the answers (default: flux next to the first file)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -955,7 +1016,7 @@ def flux(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _ledger(Path(name))
+            got, sha = _ledger(Path(name), a.accounts)
             items += _cited(got, name, a.books)
             shas.append(sha)
         try:
@@ -1018,6 +1079,7 @@ def anomalies(args: list[str]) -> int:
         "--out", help="a new or empty folder for the answers (default: anomalies next to the first file)"
     )
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -1040,7 +1102,7 @@ def anomalies(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _ledger(Path(name))
+            got, sha = _ledger(Path(name), a.accounts)
             items += _cited(got, name, a.books)
             shas.append(sha)
         try:
@@ -1138,6 +1200,7 @@ def schedule(args: list[str]) -> int:
         "--out", help="a new or empty folder for the answers (default: schedule next to the first file)"
     )
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -1154,7 +1217,7 @@ def schedule(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _ledger(Path(name))
+            got, sha = _ledger(Path(name), a.accounts)
             items += _cited(got, name, a.books)
             shas.append(sha)
         rows = _schedule_rows(Path(a.schedule))
@@ -1186,35 +1249,49 @@ def schedule(args: list[str]) -> int:
     return 0 if result["counts"]["tied"] == len(result["answers"]) else 1
 
 
-def _aging_file(path: Path) -> tuple[list[dict], str]:
-    """A receivables aging summary's items and hash."""
+def _aging_file(path: Path, book: dict = aging_job.RECEIVABLES) -> tuple[list[dict], str]:
+    """An aging summary's items and hash: receivables (aging_line) or payables (payable_aging_line)."""
     items, sha = _run(path, None)
-    if not items or any((i.get("record") or {}).get("type") != "aging_line" for i in items):
+    if not items or any((i.get("record") or {}).get("type") != book["record"] for i in items):
         raise Refused(
-            f"{path.name}: not a receivables aging summary Quarter Ingest reads (it needs Quarter Ingest 0.3.7 or "
-            "newer); give the A/R aging summary your books software writes"
+            f"{path.name}: not a {book['name']} Quarter Ingest reads (it needs Quarter Ingest {book['needs']} or "
+            f"newer); give the {book['control']} aging summary your books software writes"
         )
     return items, sha
 
 
 def aging(args: list[str]) -> int:
+    return _aging_command(args, aging_job.RECEIVABLES)
+
+
+def ap_aging(args: list[str]) -> int:
+    return _aging_command(args, aging_job.PAYABLES)
+
+
+def _aging_command(args: list[str], book: dict) -> int:
+    who, control = book["who"], book["control"]
+    payables = who == "vendor"
     parser = argparse.ArgumentParser(
-        prog="quarter proofs aging",
-        description="Does the receivables aging summary tie to the A/R account in the ledger, in total and by customer?",
+        prog="quarter proofs " + ("ap-aging" if payables else "aging"),
+        description=(f"Does the {book['name']} tie to the {control} account in the ledger, in total and by {who}?"),
         epilog=(
-            "Each ledger line's name (party) must match the aging's customer name exactly. A name that differs only "
-            "by case, spacing or punctuation is another customer: it comes out as aging_only beside ledger_only, never "
+            f"Each ledger line's name (party) must match the aging's {who} name exactly. A name that differs only "
+            f"by case, spacing or punctuation is another {who}: it comes out as aging_only beside ledger_only, never "
             "tied. A name map is planned."
         ),
     )
     parser.add_argument(
         "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"
     )
-    parser.add_argument("--aging", required=True, help="the A/R aging summary export (QuickBooks CSV or Xero .xlsx)")
-    parser.add_argument("--account", required=True, help="the A/R control account, as the ledger names it")
+    parser.add_argument(
+        "--aging", required=True, help=f"the {control} aging summary export (QuickBooks CSV or Xero .xlsx)"
+    )
+    parser.add_argument("--account", required=True, help=f"the {control} control account, as the ledger names it")
     parser.add_argument("--opening", help="the trial balance at the start, when the ledger does not begin at zero")
-    parser.add_argument("--out", help="a new or empty folder for the answers (default: aging next to the first file)")
+    name = "ap-aging" if payables else "aging"
+    parser.add_argument("--out", help=f"a new or empty folder for the answers (default: {name} next to the first file)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -1222,27 +1299,29 @@ def aging(args: list[str]) -> int:
     try:
         items: list = []
         shas: list[str] = []
-        for name in a.books:
-            got, sha = _ledger(Path(name))
-            items += _cited(got, name, a.books)
+        for file in a.books:
+            got, sha = _ledger(Path(file), a.accounts)
+            items += _cited(got, file, a.books)
             shas.append(sha)
-        aged, aging_sha = _aging_file(Path(a.aging))
+        aged, aging_sha = _aging_file(Path(a.aging), book)
         inputs = {"files_sha256": shas, "aging_sha256": aging_sha}
         opening = None
         if a.opening:
             opening, sha = _trial_balance(Path(a.opening))
             inputs["opening_sha256"] = sha
         try:
-            result = aging_job.check(items, aged, a.account, opening, Path(a.aging).name, inputs)
+            result = aging_job.check(items, aged, a.account, opening, Path(a.aging).name, inputs, book)
         except ValueError as e:
             raise Refused(str(e)) from None
-        folder = _folder(Path(a.books[0]), a.out, "aging")
+        folder = _folder(Path(a.books[0]), a.out, name)
     except Refused as e:
         print(f"quarter: {e}", file=sys.stderr)
         return 2
 
     folder.mkdir(parents=True, exist_ok=True)
-    table.write_csv(folder / "answers.csv", [aging_job.csv_row(x) for x in result["answers"]], aging_job.COLUMNS)
+    table.write_csv(
+        folder / "answers.csv", [aging_job.csv_row(x) for x in result["answers"]], aging_job.columns(result)
+    )
     (folder / "answers.jsonl").write_text(
         "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
         encoding="utf-8",
@@ -1251,7 +1330,7 @@ def aging(args: list[str]) -> int:
         print(json.dumps(result, indent=1, sort_keys=False))
     else:
         print(aging_job.summary(result))
-        print(f"Answers: {folder} (answers.csv and answers.jsonl: each currency's total, then every customer)")
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: each currency's total, then every {who})")
     return 0 if all(x["kind"] in aging_job.TIED for x in result["answers"]) else 1
 
 
@@ -1358,6 +1437,7 @@ def payroll(args: list[str]) -> int:
     )
     parser.add_argument("--out", help="a new or empty folder for the answers (default: payroll next to the first file)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -1370,7 +1450,7 @@ def payroll(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _ledger(Path(name))
+            got, sha = _ledger(Path(name), a.accounts)
             items += _cited(got, name, a.books)
             shas.append(sha)
         runs, mapping = _payroll_register(Path(a.register)), _payroll_map(Path(a.map))
@@ -1439,6 +1519,7 @@ def vendors_1099(args: list[str]) -> int:
     )
     parser.add_argument("--out", help="a new or empty folder for the answers (default: 1099 next to the first file)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    _accounts_option(parser)
     try:
         a = parser.parse_args(args)
     except SystemExit as e:
@@ -1457,7 +1538,7 @@ def vendors_1099(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         for name in a.books:
-            got, sha = _ledger(Path(name))
+            got, sha = _ledger(Path(name), a.accounts)
             items += _cited(got, name, a.books)
             shas.append(sha)
         inputs = {"files_sha256": shas}
@@ -1510,6 +1591,7 @@ def main(args: list[str]) -> int:
         "schedule": schedule,
         "payroll": payroll,
         "aging": aging,
+        "ap-aging": ap_aging,
         "review": review,
     }
     if not args or args[0] not in jobs:
@@ -1532,6 +1614,7 @@ def main(args: list[str]) -> int:
             "       quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]\n"
             "       quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
+            "       quarter proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]",
             file=sys.stderr,
         )

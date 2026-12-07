@@ -5,6 +5,9 @@
   explained  they differ, and every cent of the difference is one of the reasons below, each citing its lines.
   differs    they differ and some of the difference has no reason: the unexplained amount is shown, never rounded
              and never netted against another account.
+  periods_differ  the ledger covers a shorter period than the trial balance, and the account has no opening balance
+             in the ledger: an income or expense account, whose trial balance amount is the year to date while the
+             ledger holds only its own months. Never tied, even when the amounts match; both amounts are shown.
 
 Reasons a difference is explained:
 
@@ -12,8 +15,14 @@ Reasons a difference is explained:
   duplicated_entry           an entry posted twice (same account, day and amount, the second copy of one entry), when
                              the extra copies add up to exactly what is left of the difference.
 
-The ledger total is every ledger line of the account, a line with no date included and counted as such, plus its balance in the opening trial balance when one is
-given (then only lines dated after that opening day count). The difference is ledger minus trial balance, debits
+The ledger total is every ledger line of the account, a line with no date included and counted as such, plus its
+opening balance (then only lines dated after that opening day count). The opening balance is the account's line in
+the opening trial balance when one is given (--opening). Without one, it is the ledger's own opening balance lines
+(opening_balance_line, as Xero's Account Transactions report states them) when the ledger has them, and the result
+says which (`opening_from`). A ledger that opens after the first day of the trial balance's year covers less than a
+year-to-date trial balance: an account with an opening balance (a balance sheet account) compares as opening plus
+lines, and an account without one is `periods_differ`. The trial balance's year is taken as the calendar year of its
+day, so a ledger that opens on any later day is never read as covering the whole year. The difference is ledger minus trial balance, debits
 positive. Two accounts whose unexplained amounts are equal and opposite are named to each other, as one missing or
 misposted entry between them would show; that is a pointer, not an explanation, and both stay `differs`. Each
 answer cites the trial balance row and the ledger rows it rests on. What the trial balance says about itself is
@@ -31,7 +40,7 @@ from quarter import money
 from quarter.nickel import flux
 
 FORMAT = "quarter-proofs-tie-out/1"
-KINDS = ("differs", "explained", "tied")
+KINDS = ("differs", "periods_differ", "explained", "tied")
 COLUMNS = (
     "kind",
     "account",
@@ -97,6 +106,23 @@ def _said(name: str, found: dict) -> list:
     return out
 
 
+def ledger_openings(items: list) -> tuple:
+    """The ledger's own opening balances (opening_balance_line) as ({(account, currency): (minor, where)}, the day
+    they stand at), or ({}, None) when the ledger states none."""
+    out: dict = {}
+    days: set = set()
+    for i in items:
+        rec = i.get("record") or {}
+        if rec.get("type") != "opening_balance_line":
+            continue
+        key = (rec.get("account"), (rec.get("currency") or "USD").upper())
+        out[key] = (int(rec["balance_minor"]), f"{i.get('file') or 'books'} line {i.get('line')}")
+        days.add(str(rec.get("as_of"))[:10])
+    if len(days) > 1:
+        raise ValueError("the ledger's opening balances stand at more than one day")
+    return out, (days.pop() if days else None)
+
+
 def _cite(ln: dict) -> str:
     return f"{ln['file']} line {ln['line']}" if ln.get("line") is not None else ln["where"]
 
@@ -118,8 +144,14 @@ def check(
     """Every account of the ledger or the trial balance, answered once."""
     closing, as_of = balances(closing_items)
     opening, opened = balances(opening_items) if opening_items else ({}, None)
+    source = "trial balance" if opening_items else None
+    if not opening_items:
+        opening, opened = ledger_openings(books_items)
+        source = "ledger" if opened is not None else None
     if opened is not None and opened >= as_of:
-        raise ValueError(f"the opening trial balance ({opened}) is not before the closing one ({as_of})")
+        raise ValueError(f"the opening balances ({opened}) are not before the closing trial balance ({as_of})")
+    # A ledger that opens after the trial balance's year began holds less than its year to date.
+    short = source == "ledger" and opened >= f"{as_of[:4]}-01-01"
     lines = flux.lines(books_items)
     if not lines:
         raise ValueError("the books have no ledger lines")
@@ -172,6 +204,8 @@ def check(
             )
         unexplained = difference - sum(e["amount_minor"] for e in explained)
         kind = "tied" if difference == 0 else "explained" if unexplained == 0 else "differs"
+        if short and key not in opening:
+            kind, explained, unexplained = "periods_differ", [], difference
         answers.append(
             {
                 "kind": kind,
@@ -203,7 +237,7 @@ def check(
         if len(twins) == 1 and len(same) == 1:
             a["offset_by"] = twins[0]["account"]
     for a in answers:
-        a["why"] = _why(a, as_of)
+        a["why"] = _why(a, as_of, opened)
 
     order = {kind: n for n, kind in enumerate(KINDS)}
     answers.sort(key=lambda a: (order[a["kind"]], str(a["account"]), a["currency"]))
@@ -213,6 +247,7 @@ def check(
         "opening": opened,
         "trial_balance": findings(closing_items),
         "opening_trial_balance": findings(opening_items) if opening_items else None,
+        "opening_from": source,
         "ties": all(a["kind"] == "tied" for a in answers),
         "counts": {kind: sum(1 for a in answers if a["kind"] == kind) for kind in KINDS},
         "lines_before_opening": len(before),
@@ -221,7 +256,7 @@ def check(
     }
 
 
-def _why(a: dict, as_of: str) -> str:
+def _why(a: dict, as_of: str, opened: str | None = None) -> str:
     cur = a["currency"]
     f = lambda v: money.fmt(v, cur, sign=True)
     head = f"ledger {f(a['ledger_minor'])}, trial balance {f(a['trial_balance_minor'])}"
@@ -233,6 +268,11 @@ def _why(a: dict, as_of: str) -> str:
         head += f" ({a['undated_lines']} ledger line(s) with no date counted)"
     if a["kind"] == "tied":
         return head
+    if a["kind"] == "periods_differ":
+        return (
+            f"{head}: the ledger holds only lines after {opened} and no opening balance for this account, while the "
+            f"trial balance is the year to date at {as_of}, so the two cover different periods and are not compared"
+        )
     parts = []
     for e in a["explained"]:
         n = len(e["lines"])
@@ -267,6 +307,13 @@ def summary(result: dict) -> str:
         f"Ledger against the trial balance {span}: {c['tied']} account(s) tie, {c['explained']} differ with every "
         f"cent explained, {c['differs']} differ with an amount unexplained."
     )
+    if c["periods_differ"]:
+        head += (
+            f" {c['periods_differ']} account(s) cover different periods (the ledger holds less than the trial "
+            "balance's year to date) and are not compared."
+        )
+    if result.get("opening_from") == "ledger":
+        head += f" Opening balances are the ledger's own, at {result['opening']}."
     if result["ties"]:
         head += " The ledger ties to the trial balance."
     told = _said("trial balance", result["trial_balance"])
