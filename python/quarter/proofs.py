@@ -1121,6 +1121,11 @@ def aging(args: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="quarter proofs aging",
         description="Does the receivables aging summary tie to the A/R account in the ledger, in total and by customer?",
+        epilog=(
+            "Each ledger line's name (party) must match the aging's customer name exactly. A name that differs only "
+            "by case, spacing or punctuation is another customer: it comes out as aging_only beside ledger_only, never "
+            "tied. A name map is planned."
+        ),
     )
     parser.add_argument(
         "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"

@@ -168,9 +168,13 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   then is `total_no_ledger`, never zero. A/R is a debit account and the aging is written in positive numbers for money
   owed, so a credit balance against an aging that is owed is `total_wrong_side`. Each customer's aging total is set
   against the ledger lines that name it (Quarter Ingest 0.3.6 or later gives each line its `party`); a sub-customer
-  is matched as `Parent:Customer`. A customer on one side only is its own answer. Lines that name no customer, and
+  is matched as `Parent:Customer`. The names must match exactly: a ledger name that differs from the aging's only by
+  case, spacing or punctuation (`brightfen labs` against `Brightfen Labs`) is another customer, and comes out as
+  `aging_only` beside `ledger_only`, never tied. A name map is planned. A customer the ledger names at a zero balance
+  on the aging's day, and the aging leaves out, is counted and named, not an answer. A customer on one side only is its own answer. Lines that name no customer, and
   the opening balance, are `unassigned`, and while any exist no customer is called tied (`unproved`). Nothing is
-  netted: equal totals with any customer apart are `total_offset`, never a tie. Each currency is its own answer.
+  netted: equal totals with any customer apart are `total_offset`, never a tie; its line begins "Does not tie:" and
+  says how much the ledger is over the aging and how much under, summed over the answers below. Each currency is its own answer.
   Exit 0 only when everything ties.
 - **payroll**: `differs`, `not_separable`, `not_mapped`, `not_in_ledger`, `tied_on_side`, `tied`. Does the payroll register tie to
   the ledger? The register has one row per pay run with a `pay_date`, optionally a `period_end`, and a column per

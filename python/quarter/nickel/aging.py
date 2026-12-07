@@ -10,7 +10,9 @@ One total answer per currency, listed first:
                     is owed money, or the reverse. Never tied, whatever the amounts.
   total_differs     the aging total is not the ledger balance; the difference is shown whole.
   total_offset      the totals are equal, but not every customer ties or some ledger lines name no customer: the
-                    totals meet only because differences cancel. Never a tie.
+                    totals meet only because differences cancel. Never a tie. It says how much moves each way:
+                    over_minor, what the ledger holds above the aging summed over the answers below, and under_minor,
+                    what it holds below, both positive. The summary line begins "Does not tie:".
   total_tied        the totals are equal to the cent, every customer ties and every ledger line names one.
 
 Then one answer per customer:
@@ -31,8 +33,11 @@ The aging is a receivables aging summary read by Quarter Ingest 0.3.7 or later (
 own as_of, never today and never the ledger's last day. The books are general ledger exports read by Quarter Ingest
 0.3.6 or later (type ledger_line), whose lines name who they were with (`party`). The account's balance is every line
 dated on or before the aging's day, plus its line in the opening trial balance when one is given. Lines dated later
-are left out and counted. A customer is matched by name, ignoring case and outer spaces; a sub-customer by its parent
-and its own name joined by a colon, as QuickBooks names it. Nothing is netted: one customer's credit is never set
+are left out and counted. A customer is matched by its name exactly as the aging writes it: a ledger party that
+differs only by case, spacing or punctuation is another name, and comes out as aging_only beside ledger_only, never
+tied. A sub-customer is matched by its parent and its own name joined by a colon, as QuickBooks names it. A name map
+is planned. A customer the ledger names at a zero balance on the aging's day, and the aging leaves out, is counted
+and named in cleared_names, not an answer. Nothing is netted: one customer's credit is never set
 against another's balance, and a customer who differs is reported even when the totals are equal. Each currency is
 its own answer. Amounts stay in integer minor units. Standard library only, Python 3.9 or later.
 """
@@ -56,6 +61,8 @@ COLUMNS = (
     "ledger_minor",
     "ledger_side",
     "difference_minor",
+    "over_minor",
+    "under_minor",
     "aging_rows",
     "ledger_lines",
     "later_lines",
@@ -66,6 +73,7 @@ COLUMNS = (
 
 
 def _key(name: str) -> str:
+    """An account name folded for --account: case and spacing do not matter there."""
     return " ".join(str(name).split()).casefold()
 
 
@@ -152,12 +160,12 @@ def check(
     start = {c: m for (a, c), (m, _w) in opening.items() if a == name}
     f = money.fmt
     answers: list = []
-    cleared = 0
+    cleared: set = set()
     currencies = sorted({r["currency"] for r in rows} | {ln["currency"] for ln in counted} | set(start))
     for cur in currencies:
         got, paid = _currency(cur, as_of, name, rows, counted, later, start, f)
         answers += got
-        cleared += paid
+        cleared |= paid
     order = {k: n for n, k in enumerate(KINDS)}
     answers.sort(
         key=lambda a: (
@@ -175,21 +183,22 @@ def check(
         "opening": opened,
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "later_lines": len(later),
-        "cleared_customers": cleared,
+        "cleared_customers": len(cleared),
+        "cleared_names": sorted(cleared),
         "answers": answers,
         "inputs": inputs or {},
     }
 
 
 def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, later: list, start: dict, f) -> tuple:
-    """One currency's answers (its customers, its unassigned lines and its total), and how many customers the ledger
-    names at a zero balance that the aging rightly leaves out."""
+    """One currency's answers (its customers, its unassigned lines and its total), and the customers the ledger names
+    at a zero balance on the day that the aging rightly leaves out. `counted` holds only lines on or before the day."""
     aging = [r for r in rows if r["currency"] == cur]
     lines = [ln for ln in counted if ln["currency"] == cur]
     after = [ln for ln in later if ln["currency"] == cur]
     by_aging: dict = {}
     for r in aging:
-        by_aging.setdefault(_key(r["name"]), []).append(r)
+        by_aging.setdefault(r["name"], []).append(r)
     by_ledger: dict = {}
     loose = []
     for ln in lines:
@@ -197,15 +206,16 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
         if party is None or not str(party).strip():
             loose.append(ln)
         else:
-            by_ledger.setdefault(_key(party), []).append(ln)
+            # Exactly as written: a name that differs by case or spacing is another customer until a name map says not.
+            by_ledger.setdefault(str(party), []).append(ln)
     opening = start.get(cur)
     unassigned = bool(loose) or bool(opening)
     base = {"currency": cur, "as_of": as_of, "later_lines": 0, "later_minor": 0}
     out = []
-    cleared = 0
+    cleared: set = set()
     for key in sorted(set(by_aging) | set(by_ledger)):
         mine, theirs = by_aging.get(key, []), by_ledger.get(key, [])
-        shown = mine[0]["name"] if mine else str(theirs[0]["party"]).strip()
+        shown = key
         owed = sum(r["minor"] for r in mine) if mine else None
         held = sum(ln["minor"] for ln in theirs) if theirs else None
         a = {
@@ -214,6 +224,8 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
             "aging_minor": owed,
             "ledger_minor": held,
             "ledger_side": _side(held) if held is not None else None,
+            "over_minor": None,
+            "under_minor": None,
             "aging_rows": [r["where"] for r in mine],
             "ledger_lines": len(theirs),
             "cites": [_cite(ln) for ln in theirs],
@@ -221,7 +233,7 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
         if not mine:
             if held == 0:
                 # Invoiced and paid in full: nothing owed, and rightly not in the aging. Counted, not an answer.
-                cleared += 1
+                cleared.add(key)
                 continue
             a["kind"], a["difference_minor"] = "ledger_only", held
             a["why"] = (
@@ -260,6 +272,8 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
                 "ledger_minor": held,
                 "ledger_side": _side(held),
                 "difference_minor": held,
+                "over_minor": None,
+                "under_minor": None,
                 "aging_rows": [],
                 "ledger_lines": len(loose),
                 "cites": [_cite(ln) for ln in loose],
@@ -273,7 +287,12 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
 def _total(cur, as_of, account, aging, lines, after, opening, customers, f) -> dict:
     owed = sum(r["minor"] for r in aging) if aging else None
     later_minor = sum(ln["minor"] for ln in after)
+    # What moves each way under the total: the ledger over the aging, and under it, over every answer below.
+    over = sum(c["difference_minor"] for c in customers if (c["difference_minor"] or 0) > 0)
+    under = -sum(c["difference_minor"] for c in customers if (c["difference_minor"] or 0) < 0)
     a = {
+        "over_minor": over,
+        "under_minor": under,
         "customer": None,
         "currency": cur,
         "as_of": as_of,
@@ -326,8 +345,9 @@ def _total(cur, as_of, account, aging, lines, after, opening, customers, f) -> d
         if open_:
             a["kind"] = "total_offset"
             why += (
-                f" Equal only because differences cancel: {len(open_)} answer(s) below do not tie, so the totals are "
-                "not a tie."
+                f" Equal only because differences cancel: the ledger is over the aging by {f(over, cur)} and under it "
+                f"by {f(under, cur)} across the {len(open_)} answer(s) below that do not tie, so the totals are not a "
+                "tie."
             )
         else:
             a["kind"] = "total_tied"
@@ -358,11 +378,14 @@ def summary(result: dict) -> str:
     out = [head]
     for a in result["answers"]:
         who = a["customer"] if a["customer"] is not None else a["currency"]
-        out.append(f"- {a['kind'].replace('_', ' ')}: {who}: {a['why']}")
+        if a["kind"] == "total_offset":
+            out.append(f"Does not tie: {a['currency']} total equal only by offsetting differences: {a['why']}")
+        else:
+            out.append(f"- {a['kind'].replace('_', ' ')}: {who}: {a['why']}")
     if result["cleared_customers"]:
         out.append(
-            f"- {result['cleared_customers']} customer(s) the ledger names are at a zero balance and not in the aging, "
-            "as expected."
+            f"- {result['cleared_customers']} customer(s) the ledger names are at a zero balance on the day and not in "
+            f"the aging, as expected: {', '.join(result['cleared_names'])}."
         )
     if result["opening"] is None:
         out.append("- No opening trial balance was given: the balance is the ledger's own lines from its first day.")

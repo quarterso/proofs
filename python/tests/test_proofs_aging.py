@@ -118,14 +118,30 @@ class Ties(unittest.TestCase):
         self.assertEqual(customer(r, "Brightfen Labs")["cites"], ["books.csv line 7"])
         self.assertEqual(customer(r, "Brightfen Labs")["aging_rows"], ["aging.csv:6"])
 
-    def test_names_match_ignoring_case_and_spaces_and_the_account_by_its_name_folded(self):
+    def test_the_account_is_found_by_its_name_folded(self):
         r = aging.check(
-            [booked("2026-11-05", 5000, "  brightfen   LABS ", 7)],
-            [owed("Brightfen Labs", 5000, 6)],
-            "accounts receivable",
+            [booked("2026-11-05", 5000, "Brightfen Labs", 7)], [owed("Brightfen Labs", 5000, 6)], "accounts receivable"
         )
         self.assertEqual(total(r)["kind"], "total_tied")
         self.assertEqual(r["account"], AR)
+
+    def test_a_customer_name_that_differs_only_by_case_is_another_customer(self):
+        # Same customer to a person, not to the check until a name map says so: never tied.
+        for party in ("brightfen labs", "Brightfen  Labs", "Brightfen Labs.", " Brightfen Labs"):
+            r = run([booked("2026-11-05", 5000, party, 7)], [owed("Brightfen Labs", 5000, 6)])
+            self.assertEqual(
+                kinds(r),
+                {("total_offset", None, "USD"), ("aging_only", "Brightfen Labs", "USD"), ("ledger_only", party, "USD")},
+                party,
+            )
+            no_tie(self, r)
+        self.assertIn("name map", aging.__doc__)
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown):
+            self.assertEqual(proofs.main(["aging", "--help"]), 0)
+        help_text = " ".join(shown.getvalue().split())
+        self.assertIn("must match the aging's customer name exactly", help_text)
+        self.assertIn("aging_only beside ledger_only, never tied. A name map is planned.", help_text)
 
 
 class Trap1Date(unittest.TestCase):
@@ -195,6 +211,12 @@ class Trap2Credits(unittest.TestCase):
         books = [booked("2026-11-05", 50000, "A", 7), booked("2026-11-20", -20000, "A", 8)]
         r = run(books, [owed("A", 50000, 6), owed("B", -20000, 7)])
         self.assertEqual((total(r)["kind"], total(r)["difference_minor"]), ("total_offset", 0))
+        # B's credit is not in the ledger (over by 200.00) and A's balance is short (under by 200.00): both shown.
+        self.assertEqual((total(r)["over_minor"], total(r)["under_minor"]), (20000, 20000))
+        self.assertIn("over the aging by 200.00 USD and under it by 200.00 USD", total(r)["why"])
+        line = [x for x in aging.summary(r).splitlines() if "total" in x and "USD" in x and "Does" in x]
+        self.assertEqual(len(line), 1)
+        self.assertTrue(line[0].startswith("Does not tie: USD total"), line[0])
         a, b = customer(r, "A"), customer(r, "B")
         self.assertEqual(
             (a["kind"], a["aging_minor"], a["ledger_minor"], a["difference_minor"]), ("differs", 50000, 30000, -20000)
@@ -252,7 +274,28 @@ class Trap3OnlyOneSide(unittest.TestCase):
             [owed("A", 10000, 6)],
         )
         self.assertEqual(kinds(r), {("total_tied", None, "USD"), ("tied", "A", "USD")})
-        self.assertEqual(r["cleared_customers"], 1)
+        self.assertEqual((r["cleared_customers"], r["cleared_names"]), (1, ["C"]))
+
+    def test_cleared_customers_are_named_sorted(self):
+        books = [booked("2026-11-05", 10000, "A", 7)]
+        for n, who in enumerate(("Zeta Works", "Alder Co", "Mill Road")):
+            books += [booked("2026-11-06", 700, who, 10 + 2 * n), booked("2026-11-07", -700, who, 11 + 2 * n)]
+        r = run(books, [owed("A", 10000, 6)])
+        self.assertEqual((r["cleared_customers"], r["cleared_names"]), (3, ["Alder Co", "Mill Road", "Zeta Works"]))
+        self.assertIn("Alder Co, Mill Road, Zeta Works", aging.summary(r))
+
+    def test_only_lines_on_or_before_the_day_clear_a_customer(self):
+        # +500.00 before the day and -500.00 after it: on the day the ledger holds 500.00, so C is not cleared.
+        books = [
+            booked("2026-11-05", 10000, "A", 7),
+            booked("2026-11-20", 50000, "C", 8),
+            booked("2026-12-02", -50000, "C", 9),
+        ]
+        r = run(books, [owed("A", 10000, 6)])
+        c = customer(r, "C")
+        self.assertEqual((c["kind"], c["ledger_minor"], c["cites"]), ("ledger_only", 50000, ["books.csv line 8"]))
+        self.assertEqual((r["cleared_customers"], r["cleared_names"]), (0, []))
+        self.assertEqual((total(r)["later_lines"], total(r)["later_minor"]), (1, -50000))
 
 
 class Trap4Unassigned(unittest.TestCase):
@@ -368,6 +411,7 @@ class RealReader(unittest.TestCase):
                     "equal only by offsetting differences."
                 )
             )
+            self.assertIn("\nDoes not tie: USD total equal only by offsetting differences: ", out.getvalue())
             self.assertTrue((Path(tmp) / "ans/answers.jsonl").is_file())
 
 
