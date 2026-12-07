@@ -83,6 +83,33 @@ class Totals(unittest.TestCase):
         self.assertEqual(r["undated_payments"], 1)
         self.assertIn("1 payment(s) with no date", vendors.summary(r))
 
+    def test_a_payment_that_names_no_one_is_listed_with_its_row_never_dropped(self):
+        items = pay("2026-11-02", 500000, "e-1", None) + pay("2026-03-01", 10000, "e-2", "Alder Design")
+        items += pay("2026-04-01", 70000, "e-3", "", kind="Credit Card Expense", other="Company Credit Card")
+        r = run(items)
+        self.assertEqual(
+            r["unnamed_payments"], [{"day": "2026-11-02", "where": "books.csv:10", "currency": "USD", "minor": 500000}]
+        )
+        self.assertIn(
+            "1 payment(s) of 5,000.00 USD name no one, so no vendor's total holds them: books.csv:10.",
+            vendors.summary(r),
+        )
+        self.assertEqual(run(pay("2025-11-02", 500000, "e-1", None))["unnamed_payments"], [])
+
+    def test_a_vendor_under_on_dated_payments_with_undated_ones_that_reach_it_is_not_proved_under(self):
+        r = run(pay("", 55000, "e-1", "Alder Design") + pay("2026-03-01", 10000, "e-2", "Alder Design"))
+        a = by_vendor(r)["Alder Design"]
+        self.assertEqual(
+            (a["kind"], a["paid_minor"], a["undated_payments"], a["undated_minor"]), ("undated", 10000, 1, 55000)
+        )
+        self.assertEqual(a["undated_lines"], ["books.csv:10"])
+        self.assertIn("could bring it to the threshold", a["why"])
+        self.assertIn("1 not proved under (payments with no date)", vendors.summary(r))
+        small = by_vendor(run(pay("", 100, "e-1", "Alder Design") + pay("2026-03-01", 10000, "e-2", "Alder Design")))
+        self.assertEqual(small["Alder Design"]["kind"], "under")
+        only = by_vendor(run(pay("", 90000, "e-1", "Alder Design")))["Alder Design"]
+        self.assertEqual((only["kind"], only["payments"]), ("undated", 0))
+
     def test_the_same_line_in_two_exports_counts_once(self):
         items = pay("2026-03-01", 70000, "e-1", "Alder Design") + pay(
             "2026-03-01", 70000, "e-1", "Alder Design", file="again.csv"
@@ -108,7 +135,7 @@ class Cards(unittest.TestCase):
 
     def test_card_only_is_never_over_whatever_the_amount(self):
         r = run(pay("2026-04-01", 9000000, "e-1", "Alder Design", kind="Credit Card Expense"))
-        self.assertEqual(r["counts"], {"no_w9": 0, "over": 0, "under": 0, "card_only": 1})
+        self.assertEqual(r["counts"], {"no_w9": 0, "over": 0, "undated": 0, "under": 0, "card_only": 1})
 
 
 class W9(unittest.TestCase):

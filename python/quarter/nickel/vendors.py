@@ -3,7 +3,9 @@
 
   no_w9      paid at or over the threshold and not on the W-9 list you gave. Listed first.
   over       paid at or over the threshold (and on the W-9 list, when one was given).
-  under      paid less than the threshold.
+  undated    under the threshold on its dated payments, with payments that have no date and could bring it over.
+             Never read as under: a payment with no date cannot be placed in a year, so the vendor is not proved under.
+  under      paid less than the threshold, counting every payment to the vendor that has no date as well.
   card_only  every payment to the vendor went by card or through a payment processor, so none is counted.
 
 The books are general ledger exports read by Quarter Ingest 0.3.6 or later (kind books, type ledger_line), where each
@@ -17,6 +19,9 @@ reported by the payment settlement entity on Form 1099-K, not by the payer. An e
 says so (Credit Card Expense) or when it credits an account you name with --card-account or one named like a credit
 card. A debit card payment out of a bank account looks like any other bank payment in a ledger, so it is counted
 unless you name its account.
+
+A payment that names no one cannot be added to any vendor's total. It is never dropped: each one dated in the year (or
+with no date) is listed with its row and amount, and the command asks for a look until the books name the payee.
 
 The threshold is yours to give, in major units: it changed by law and is not baked in here. This check prepares the
 list; it does not decide what is reportable. The ledger does not say whether a vendor is a corporation or whether a
@@ -33,7 +38,7 @@ from quarter import money
 from quarter.nickel import flux
 
 FORMAT = "quarter-proofs-1099/1"
-KINDS = ("no_w9", "over", "under", "card_only")
+KINDS = ("no_w9", "over", "undated", "under", "card_only")
 COLUMNS = (
     "kind",
     "vendor",
@@ -47,6 +52,9 @@ COLUMNS = (
     "w9",
     "lines",
     "excluded_lines",
+    "undated_payments",
+    "undated_minor",
+    "undated_lines",
     "why",
 )
 # Transaction types that pay a vendor, as QuickBooks and Xero write them, compared without case.
@@ -113,6 +121,7 @@ def check(
 
     vendors: dict = {}
     not_counted: dict = {}
+    unnamed: list = []
     undated = 0
     for (file, entry), group in sorted(entries.items()):
         party, kind = who.get((file, entry), (None, None))
@@ -120,13 +129,9 @@ def check(
             if party and kind:
                 not_counted[kind] = not_counted.get(kind, 0) + 1
             continue
-        if not party or not key(party):
-            continue
         day = group[0]["day"]
-        if len(day) != 10:
-            undated += 1
-            continue
-        if day[:4] != year:
+        dated = len(day) == 10
+        if dated and day[:4] != year:
             continue
         cur = group[0]["currency"]
         paid = sum(ln["minor"] for ln in group if ln["minor"] > 0)
@@ -138,8 +143,18 @@ def check(
         )
         cited = min(group, key=lambda ln: (ln["line"] is None, ln["line"] or 0))
         where = f"{file}:{cited['line']}" if cited["line"] is not None else f"{file} entry {entry}"
-        v = vendors.setdefault((key(party), cur), {"names": set(), "paid": [], "excluded": []})
+        if not party or not key(party):
+            # Money paid to no one the books name: no vendor's total can hold it, so it is listed, never dropped.
+            if not card:
+                unnamed.append({"day": day if dated else None, "where": where, "currency": cur, "minor": paid})
+            continue
+        v = vendors.setdefault((key(party), cur), {"names": set(), "paid": [], "excluded": [], "undated": []})
         v["names"].add(party)
+        if not dated:
+            undated += 1
+            if not card:
+                v["undated"].append((day, where, paid))
+            continue
         v["excluded" if card else "paid"].append((day, where, paid))
 
     answers = []
@@ -147,20 +162,29 @@ def check(
         limit = money.to_minor(threshold_major, cur)
         paid = sum(m for _, _, m in v["paid"])
         excluded = sum(m for _, _, m in v["excluded"])
+        loose = sum(m for _, _, m in v["undated"])
         over = bool(v["paid"]) and paid >= limit
         state = "not_checked" if on_file is None else "on_file" if vkey in on_file else "missing"
-        if not v["paid"]:
+        if not v["paid"] and not v["undated"]:
             kind = "card_only"
         elif over and state == "missing":
             kind = "no_w9"
+        elif over:
+            kind = "over"
+        elif v["undated"] and paid + loose >= limit:
+            kind = "undated"
         else:
-            kind = "over" if over else "under"
+            kind = "under"
         f = money.fmt
         why = f"Paid {f(paid, cur)} in {year} in {len(v['paid'])} payment(s), " + (
             f"at or over {f(limit, cur)}." if over else f"under {f(limit, cur)}."
         )
         if kind == "card_only":
             why = f"Every payment in {year} went by card or through a processor, so none is counted."
+        if v["undated"]:
+            why += f" {len(v['undated'])} payment(s) of {f(loose, cur)} have no date and are not in the total" + (
+                ", and could bring it to the threshold." if kind == "undated" else "."
+            )
         if v["excluded"]:
             why += f" {len(v['excluded'])} card or processor payment(s) of {f(excluded, cur)} left out."
         if kind == "no_w9":
@@ -179,6 +203,9 @@ def check(
                 "w9": state,
                 "lines": [w for _, w, _ in sorted(v["paid"])],
                 "excluded_lines": [w for _, w, _ in sorted(v["excluded"])],
+                "undated_payments": len(v["undated"]),
+                "undated_minor": loose,
+                "undated_lines": [w for _, w, _ in sorted(v["undated"])],
                 "why": why,
             }
         )
@@ -190,6 +217,7 @@ def check(
         "w9_list": on_file is not None,
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "undated_payments": undated,
+        "unnamed_payments": sorted(unnamed, key=lambda u: (u["day"] or "", u["where"])),
         "types_not_counted": dict(sorted(not_counted.items())),
         "basis": BASIS,
         "answers": answers,
@@ -206,6 +234,7 @@ def summary(result: dict) -> str:
     head = (
         f"Vendors paid in {result['year']}, threshold {result['threshold']}: {c['over'] + c['no_w9']} at or over"
         + (f" ({c['no_w9']} with no W-9 on the list)" if result["w9_list"] else " (no W-9 list given)")
+        + (f", {c['undated']} not proved under (payments with no date)" if c["undated"] else "")
         + f", {c['under']} under, {c['card_only']} paid only by card or processor."
     )
     out = [head]
@@ -214,6 +243,17 @@ def summary(result: dict) -> str:
     ]
     if result["undated_payments"]:
         out.append(f"- {result['undated_payments']} payment(s) with no date were not counted in any year.")
+    unnamed = result["unnamed_payments"]
+    if unnamed:
+        totals: dict = {}
+        for u in unnamed:
+            totals[u["currency"]] = totals.get(u["currency"], 0) + u["minor"]
+        shown = ", ".join(money.fmt(m, c) for c, m in sorted(totals.items()))
+        cited = " ".join(u["where"] for u in unnamed[:25]) + (" and more" if len(unnamed) > 25 else "")
+        out.append(
+            f"- {len(unnamed)} payment(s) of {shown} name no one, so no vendor's total holds them: {cited}. "
+            "Name the payee in the books and run this again."
+        )
     if result["types_not_counted"]:
         shown = ", ".join(f"{k} ({n})" for k, n in result["types_not_counted"].items())
         out.append(f"- Not payments, so not counted: {shown}.")

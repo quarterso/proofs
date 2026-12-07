@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
+  its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
+  check with a blank Name vanished from the answers and the summary.
+- **1099**: a vendor under the threshold on its dated payments, whose payments with no date could bring it over, is
+  the new kind `undated`, never `under`; every answer now carries `undated_payments`, `undated_minor` and
+  `undated_lines`.
+
 ## 0.3.16 (2026-12-06)
 
 - **`quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB]`**: does the receivables aging summary
