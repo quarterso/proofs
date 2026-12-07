@@ -118,7 +118,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   kept apart. A `duplicate` is two books lines of one amount within `--days` business days where the bank shows the
   amount fewer times, the usual mark of a feed reconnected. Every other unmatched line is listed as `books_only` or
   `bank_only`, so nothing is netted or dropped. Exit 1 when there is any answer.
-- **tie-out**: `tied`, `explained`, `differs`. Does the ledger tie to the trial balance? Each account's ledger total
+- **tie-out**: `tied`, `explained`, `differs`, `periods_differ`. Does the ledger tie to the trial balance? Each account's ledger total
   against its trial balance line, debits positive. A difference is `explained` only when every cent has a reason that
   cites its rows: ledger lines dated after the trial balance's day, or an entry posted twice whose extra copies add up
   to exactly what is left. Anything else is `differs`, with the unexplained amount shown whole. Two accounts off by
@@ -213,7 +213,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   `not_separable` and never tied, since one over and one under would hide. A run belongs to the period by its pay
   date, or by `--by period_end`; runs outside are left out and counted, and a run with no such date is refused. A
   ledger line with no date on a component's side stops that component tying.
-- **1099**: `no_w9`, `over`, `mixed_currency`, `undated`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
+- **1099**: `no_w9`, `over`, `mixed_currency`, `undated`, `unproved`, `under`, `card_only`. Which vendors were paid at or over `--threshold` in `--year`, and
   which of them are not on your W-9 list (`--w9`, a CSV with a `vendor` or `name` column)? A payment is a ledger entry
   of a paying type (an expense, a check, a bill payment) with a name on it; a bill counts when it is paid. A payment
   that names no one is listed with its row and amount and the command asks for a look; a vendor under the threshold

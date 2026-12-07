@@ -146,23 +146,6 @@ def _aging(aging_items: list, aging_name: str, book: dict = RECEIVABLES) -> tupl
     return days.pop(), rows
 
 
-def _ledger_openings(items: list) -> tuple:
-    """The ledger's own opening balances (opening_balance_line, as Xero's Account Transactions report states them), as
-    ({(account, currency): (minor, where)}, the day they stand at), or ({}, None) when the ledger states none."""
-    out: dict = {}
-    days: set = set()
-    for i in items:
-        rec = i.get("record") or {}
-        if rec.get("type") != "opening_balance_line":
-            continue
-        key = (rec.get("account"), (rec.get("currency") or "USD").upper())
-        out[key] = (int(rec["balance_minor"]), f"{i.get('file') or 'books'} line {i.get('line')}")
-        days.add(str(rec.get("as_of"))[:10])
-    if len(days) > 1:
-        raise ValueError("the ledger's opening balances stand at more than one day")
-    return out, (days.pop() if days else None)
-
-
 def _from(source: str | None, opened: str | None) -> str:
     """Where the opening balance came from, as the answers say it."""
     if source == "ledger":
@@ -192,7 +175,7 @@ def check(
     opening, opened = tie_out.balances(opening_items) if opening_items else ({}, None)
     source = "trial balance" if opening_items else None
     if not opening_items:
-        opening, opened = _ledger_openings(books_items)
+        opening, opened = tie_out.ledger_openings(books_items)
         source = "ledger" if opened is not None else None
     if opened is not None and opened >= as_of:
         raise ValueError(f"the opening balances ({opened}) are not before the aging's day {as_of}")

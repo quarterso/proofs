@@ -155,7 +155,8 @@ class Cards(unittest.TestCase):
     def test_card_only_is_never_over_whatever_the_amount(self):
         r = run(pay("2026-04-01", 9000000, "e-1", "Alder Design", kind="Credit Card Expense"))
         self.assertEqual(
-            r["counts"], {"no_w9": 0, "over": 0, "mixed_currency": 0, "undated": 0, "under": 0, "card_only": 1}
+            r["counts"],
+            {"no_w9": 0, "over": 0, "mixed_currency": 0, "undated": 0, "unproved": 0, "under": 0, "card_only": 1},
         )
 
 
