@@ -10,7 +10,8 @@
   rare_account  with --rare N, a line to an account the ledger uses at most N times, of at least --rare-min (default
                 500): money in an account nobody normally touches. Off by default: on a short ledger every account is
                 rare, so give it a year of lines.
-  under_limit   with --limit, an entry within 2% below that approval limit: split or sized to stay under it.
+  under_limit   with --limit, an entry within 2% below that approval limit: sized to stay under it. One entry at a
+                time: a payment split into two entries that each sit well under the limit is not found here.
 
 The books are general ledger exports read by Quarter Ingest (kind books, type ledger_line), read as flux reads them: a
 line in two exports counts once. Duplicates compare every line, account by account, so a repeated smaller line inside
