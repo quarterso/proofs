@@ -163,6 +163,13 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   on that side. A balance on the other side (a prepaid at a credit balance, deferred revenue at a debit balance) is
   `wrong_side`, listed first, whatever the amounts. Lines dated after the day are left out and counted. An account the
   ledger does not have is `not_in_ledger`, never a zero balance. Nothing is netted or explained away.
+- **review**: `suspense`, `undeposited`, `opening_balance`, `clear`. What would a reviewer ask about before close?
+  The trial balance read for balances that should be empty by then: uncategorized income or expense, Ask My
+  Accountant and Suspense; money left in Undeposited Funds (Payments to deposit); and a balance left in the account
+  the software opens to start a company (Opening Balance Equity, Historical Adjustment). Accounts are matched by these
+  default names only, whole or as the last part of a sub-account, never by what they hold; name a renamed one with
+  `--suspense`, `--undeposited` or `--opening NAME` (each may repeat; matching stays exact). A trial balance with none of these accounts says so and is not read as clear. Each answer
+  cites its trial balance line.
 - **aging**: per currency `total_no_ledger`, `total_wrong_side`, `total_differs`, `total_offset` or `total_tied`,
   then per customer `differs`, `aging_only`, `ledger_only`, `unassigned`, `unproved`, `tied`. Does the receivables
   aging summary tie to the A/R account named by `--account`? The balance is taken on the aging's own day: every ledger
