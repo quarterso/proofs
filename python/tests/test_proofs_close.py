@@ -50,6 +50,37 @@ def states(p):
 
 
 class Pack(unittest.TestCase):
+    def test_files_that_stop_before_the_month_never_make_it_ready(self):
+        # Before: November's ledger, trial balance and bank statement made March 2027 "Ready to close".
+        for month in ("2026-12", "2027-03", "2026-09"):
+            p = pack(f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", BANK), month=month)
+            self.assertFalse(p["ready"], month)
+            self.assertEqual({k: states(p)[k] for k in close.BLOCKING}, dict.fromkeys(close.BLOCKING, "not_run"))
+            reasons = {c["check"]: c["reason"] for c in p["checks"]}
+            self.assertIn("the closing trial balance stands at 2026-11-30, not at ", reasons["tie-out"])
+            self.assertIn(
+                f"the bank files have no line in {month} (they run 2026-10-06 to 2026-11-03)", reasons["feed"]
+            )
+
+    def test_a_trial_balance_dated_inside_the_month_is_not_its_closing_one(self):
+        mid = [tb("Checking", 101200, 6, as_of="2026-11-10"), tb("Sales", -101200, 7, as_of="2026-11-10")]
+        p = pack(f("gl.csv", LEDGER), f("tb.csv", mid), f("bank.csv", BANK))
+        reason = {c["check"]: c["reason"] for c in p["checks"]}["tie-out"]
+        self.assertEqual(states(p)["tie-out"], "not_run")
+        self.assertIn("stands at 2026-11-10, not at 2026-11-30, the last day of 2026-11", reason)
+        self.assertFalse(p["ready"])
+        self.assertEqual(close._last_day("2026-02"), "2026-02-28")
+        self.assertEqual(close._last_day("2028-02"), "2028-02-29")
+        self.assertEqual(close._last_day("2026-12"), "2026-12-31")
+
+    def test_a_bank_statement_for_another_month_leaves_books_bank_not_run(self):
+        october = [i for i in BANK if i["record"]["occurred_at"].startswith("2026-10")]
+        p = pack(f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", october))
+        self.assertEqual(
+            (states(p)["tie-out"], states(p)["books-bank"], states(p)["feed"]), ("clear", "not_run", "not_run")
+        )
+        self.assertFalse(p["ready"])
+
     def test_a_clean_month_is_ready_and_every_check_is_clear(self):
         p = pack(f("gl.csv", LEDGER), f("tb.csv", BALANCE), f("bank.csv", BANK))
         self.assertEqual({k: states(p)[k] for k in close.LEDGER_CHECKS}, dict.fromkeys(close.LEDGER_CHECKS, "clear"))
