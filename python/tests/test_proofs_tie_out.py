@@ -61,7 +61,7 @@ class Ties(unittest.TestCase):
     def test_equal_totals_tie_and_cite_the_trial_balance_row(self):
         r = tie_out.check(BOOKS, BALANCE)
         self.assertTrue(r["ties"])
-        self.assertEqual(r["counts"], {"differs": 0, "explained": 0, "tied": 2})
+        self.assertEqual(r["counts"], {"differs": 0, "periods_differ": 0, "explained": 0, "tied": 2})
         self.assertEqual(by(r)["Checking"]["trial_balance_line"], "tb.csv line 6")
         self.assertIn("The ledger ties to the trial balance.", tie_out.summary(r))
 

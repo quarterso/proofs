@@ -6,6 +6,23 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **tie-out and schedule use the ledger's own opening balances, and say so.** When no `--opening` trial balance is
+  given and the ledger states opening balances (`opening_balance_line`, as Quarter Ingest reads Xero's Account
+  Transactions), each account starts from its opening balance, and the result says `opening_from: "ledger"` and gives
+  the day ("Opening balances are the ledger's own, at 2026-09-30."). An `--opening` trial balance still wins. Before,
+  those lines were ignored, so every balance sheet account differed by its opening balance.
+- **tie-out: `periods_differ`, a new kind.** When the ledger opens after the first day of the trial balance's year, it
+  holds less than a year-to-date trial balance. An account with an opening balance (a balance sheet account) compares
+  as opening plus lines. An account without one (income or expense) is `periods_differ`: both amounts are shown, and it
+  is never tied, even when they match. On the Xero US demo company (lines October to December against the trial
+  balance at December 31), 12 balance sheet accounts tie and 20 income and expense accounts are `periods_differ`,
+  among them Cost of Goods Sold, Payroll Tax Expense, Postage & Delivery and Wages and Salaries, whose amounts match by
+  coincidence.
+- **close: a ledger that states opening balances is the pack's ledger.** A Xero Account Transactions export holds
+  `opening_balance_line` records beside its ledger lines; close set it aside as "no check in the close pack uses this
+  kind of file yet", so its tie-out, books-bank, feed, flux and anomalies never ran. It is now the ledger, and its
+  tie-out uses its opening balances. An account that is `periods_differ` is counted to review, so tie-out is never
+  clear while any account's periods differ.
 - **A line whose partner is unknown is never read as a whole entry.** Quarter Ingest marks a line `entry_basis`
   `"single"` when it could not pair it (Xero Account Transactions has no transaction id). Such a line is real money
   in its account, but only part of an entry. Per job:

@@ -13,8 +13,11 @@ side the balance should be on: a `side` column (debit or credit) or a `type` col
 a debit; an accrual, deferred revenue or a liability is a credit). A row with neither is refused, since nothing ties
 until the side is known. An account's rows are added up; they must agree on the side. The books are general ledger exports read by Quarter
 Ingest (kind books, type ledger_line). The ledger balance of an account on --as-of is every line dated on or before
-that day, plus its line in the opening trial balance when one is given; a ledger that does not begin at zero needs
-that opening balance, or every balance sheet account differs by what came before.
+that day, plus its opening balance: its line in the opening trial balance when one is given (--opening), else the
+ledger's own opening balance lines (opening_balance_line, as Xero's Account Transactions report states them), and the
+result says which (`opening_from`). A ledger that does not begin at zero needs one of these, or every balance sheet
+account differs by what came before. A schedule's accounts are balance sheet accounts, which carry an opening balance,
+so a ledger that opens partway through the year still compares as opening plus lines.
 
 A schedule is written in positive numbers on its own side: 4,050.00 of accruals means a 4,050.00 credit balance. The
 account ties only when the ledger balance is that amount on that side. A zero schedule ties to a zero balance.
@@ -76,8 +79,12 @@ def check(
     if not rows:
         raise ValueError("the schedule has no rows")
     opening, opened = tie_out.balances(opening_items) if opening_items else ({}, None)
+    source = "trial balance" if opening_items else None
+    if not opening_items:
+        opening, opened = tie_out.ledger_openings(books_items)
+        source = "ledger" if opened is not None else None
     if opened is not None and opened >= as_of:
-        raise ValueError(f"the opening trial balance ({opened}) is not before {as_of}")
+        raise ValueError(f"the opening balances ({opened}) are not before {as_of}")
     lines = flux.lines(books_items)
     if not lines:
         raise ValueError("the books have no ledger lines")
@@ -186,6 +193,7 @@ def check(
         "format": FORMAT,
         "as_of": as_of,
         "opening": opened,
+        "opening_from": source,
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "undated_lines": undated,
         "answers": answers,
@@ -209,4 +217,6 @@ def summary(result: dict) -> str:
         out.append(f"- {result['undated_lines']} ledger line(s) with no date are counted in the balances.")
     if result["opening"] is None:
         out.append("- No opening trial balance was given: the balances are the ledger's own lines from its first day.")
+    elif result.get("opening_from") == "ledger":
+        out.append(f"- Opening balances are the ledger's own, at {result['opening']}.")
     return "\n".join(out)
