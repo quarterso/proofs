@@ -23,6 +23,33 @@ while the version is below 1.0.0 a minor version may change the public interface
   kind of file yet", so its tie-out, books-bank, feed, flux and anomalies never ran. It is now the ledger, and its
   tie-out uses its opening balances. An account that is `periods_differ` is counted to review, so tie-out is never
   clear while any account's periods differ.
+- **A line whose partner is unknown is never read as a whole entry.** Quarter Ingest marks a line `entry_basis`
+  `"single"` when it could not pair it (Xero Account Transactions has no transaction id). Such a line is real money
+  in its account, but only part of an entry. Per job:
+  - **anomalies:** a single line is never half of a duplicate. Single lines are left out of the duplicate check and
+    counted (`single_lines`), and the summary's first line says so ("...; 136 single lines not compared for
+    duplicates"), so a clean result never reads as "no duplicates". Round, weekend and under-limit judge each single line alone,
+    and the why says "(one line; the rest of its entry is unknown)".
+  - **1099:** a single line of a paying type is never read as a payment. It is left out of every vendor's total and
+    listed with its row (`single_lines`, and a line in the summary). A vendor such lines name is never `under`: it
+    is `unproved`, a new kind, with the amount and rows left out shown as partner unknown (`single_minor`,
+    `single_lines`), unless its counted payments are already at or over the threshold, when it stays `over` or
+    `no_w9`.
+  - **flux:** a single line counts in its account's month, as every line does, and its citation says
+    "(partner unknown)".
+  - **journal:** builds its entries from a gross-to-net report, not from a ledger, so its entries hold no single
+    line.
+  Before, each single line was taken as a complete entry of one line.
+- **Reads through Quarter Ingest v0.3.8** (was v0.3.7; same contract and schema hash), which reads QuickBooks
+  Online's current general ledger with its Account List, Xero Account Transactions, a Xero US trial balance and both
+  A/P agings.
+- **`--accounts FILE` on every command that reads a general ledger** (books-bank, feed, tie-out, close, flux,
+  anomalies, 1099, schedule, payroll and aging): the QuickBooks Online Account List, handed to Quarter Ingest for a
+  ledger that needs it. QuickBooks Online's current general ledger (with a Distribution account column) is read only
+  with it. Without it, that ledger is refused in Quarter Ingest's own words: "import the account list first: in
+  QuickBooks Online open Reports, run Account List, export it as CSV, and give it with --accounts FILE". Before, the
+  ledger was refused with "no reader reads this file whole". Every other ledger reads as before; the list is used only
+  when Quarter Ingest asks for it.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance
