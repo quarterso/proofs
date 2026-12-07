@@ -18,6 +18,10 @@ while the version is below 1.0.0 a minor version may change the public interface
   balance at December 31), 12 balance sheet accounts tie and 20 income and expense accounts are `periods_differ`,
   among them Cost of Goods Sold, Payroll Tax Expense, Postage & Delivery and Wages and Salaries, whose amounts match by
   coincidence.
+- **close: a ledger that states opening balances is the pack's ledger.** A Xero Account Transactions export holds
+  `opening_balance_line` records beside its ledger lines; close set it aside as "no check in the close pack uses this
+  kind of file yet", so its tie-out, books-bank, feed, flux and anomalies never ran. It is now the ledger, and its
+  tie-out uses its opening balances.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance

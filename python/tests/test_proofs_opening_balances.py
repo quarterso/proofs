@@ -108,6 +108,15 @@ class Schedule(unittest.TestCase):
         self.assertIn("Opening balances are the ledger's own, at 2026-09-30.", schedule.summary(r))
 
 
+class Close(unittest.TestCase):
+    def test_a_ledger_with_opening_balance_lines_is_the_packs_ledger(self):
+        from quarter.nickel import close
+
+        found = close.sort([("at.xlsx", "0" * 64, LEDGER, None), ("tb.xlsx", "0" * 64, YTD, None)])
+        self.assertEqual([x["file"] for x in found["ledger"]], ["at.xlsx"])
+        self.assertEqual(found["unused"], [])
+
+
 REAL = os.environ.get("QUARTER_REAL_EXPORTS")
 
 

@@ -72,7 +72,8 @@ def sort(files: list) -> dict:
         types, kinds = _types(items or []), {i.get("kind") for i in items or []}
         if items is None:
             out["unused"].append({**entry, "role": "unused", "why": why or "Quarter Ingest could not read it"})
-        elif types == {"ledger_line"}:
+        elif "ledger_line" in types and types <= {"ledger_line", "opening_balance_line"}:
+            # A ledger may state its accounts' opening balances (Xero's Account Transactions): still one ledger.
             out["ledger"].append({**entry, "role": "ledger"})
         elif types == {"trial_balance_line"}:
             out["trial_balance"].append({**entry, "role": "trial_balance"})
