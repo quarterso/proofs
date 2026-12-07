@@ -6,6 +6,34 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.18 (2026-12-07)
+
+**On real exports.** Every check that reads a ledger, a trial balance or an aging was run on the real exports of two
+public demo companies, read locally through Quarter Ingest 0.3.8 (the files are not in this repository):
+
+- QuickBooks Online sample company, at 2026-12-06: the general ledger with its Account List (`--accounts`), the
+  trial balance, and the A/R and A/P aging summaries.
+- Xero US demo company, at 2026-12-31: Account Transactions for October to December, the trial balance, and the A/R
+  and A/P aging summaries.
+
+| Check | QuickBooks sample company | Xero US demo company |
+|---|---|---|
+| tie-out | 46 of 46 accounts tie. | 12 balance sheet accounts tie as opening plus lines. 20 income and expense accounts are `periods_differ`: the ledger holds October to December, the trial balance the year to date. |
+| review | Undeposited Funds 2,062.52 and Opening Balance Equity 9,337.50 to look at. | Historical Adjustment 4,130.98 credit to look at. |
+| flux | December against November: 13 accounts moved past 10% and 500, 25 steady. | November against October: 12 moved, 17 steady. Lines whose partner is unknown are cited as such. |
+| anomalies | 126 entries: 6 duplicate, 53 weekend, 5 round. | 220 entries: 17 duplicate, 42 weekend, 3 round; 136 single lines not compared for duplicates. |
+| 1099 (2026, threshold 600) | 4 vendors at or over, 12 under, 2 paid only by card. | Asks for a ledger with a transaction type column; Account Transactions has none. |
+| aging | Total 5,281.52 ties; 17 customers tie. | Total 9,172.63 is equal only with the ledger's opening balance, which names no party, so it does not tie: 4 customers unproved, 2 differ, 4 only in the ledger. |
+| ap-aging | Total 1,602.67 credit ties; 5 vendors tie. | Total 10,291.84 is equal only with the ledger's opening balance, which names no party, so it does not tie: 8 vendors unproved, 4 differ, 1 only in the aging. |
+| close | November is not ready: tie-out waits for a trial balance dated November 30 (the export is dated December 6); flux and anomalies have items to review. | December is not ready: tie-out has 20 accounts to review. |
+| verify-pack | The pack is whole. | The pack is whole. |
+
+What comes next: books-bank, feed, payouts, gross-to-net, webhooks, journal, recurring, spend, ap, payroll and
+schedule run on the example files in `examples/` today; runs on real demo-company bank statements, processor
+reports, ACH files and payroll registers are next. The 1099 `unproved` kind and the trial balance findings run on
+example ledgers today: neither demo company's exports hold a paying line whose partner is unknown or a trial balance
+out of balance. A Xero export with transaction types for 1099 is next.
+
 - **tie-out reports what the trial balance says about itself.** Quarter Ingest 0.3.8 reads a trial balance whose
   debits and credits differ (a finding about the books, not a broken file) and one with no total row. tie-out now
   says each plainly, for the closing and the opening trial balance: "The trial balance's debits exceed its credits by
