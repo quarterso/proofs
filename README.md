@@ -77,6 +77,12 @@ python3 -I python/bin/quarter-proofs aging BOOKS... --aging FILE --account NAME 
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
 
+Every command that reads a general ledger (books-bank, feed, tie-out, close, flux, anomalies, 1099, schedule,
+payroll and aging) also takes `--accounts FILE`: the QuickBooks Online Account List export (Reports, Account List,
+export as CSV). QuickBooks Online's current general ledger, the one with a Distribution account column, writes each
+amount in its account's own sense, so Quarter Ingest reads it only with that list. Without it, the ledger is refused
+in Quarter Ingest's own words, naming the export to run.
+
 ## What it answers and what it refuses
 
 Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl` (`recurring` and `spend` write
