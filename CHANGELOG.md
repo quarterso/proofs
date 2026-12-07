@@ -10,10 +10,14 @@ while the version is below 1.0.0 a minor version may change the public interface
   `"single"` when it could not pair it (Xero Account Transactions has no transaction id). Such a line is real money
   in its account, but only part of an entry. Per job:
   - **anomalies:** a single line is never half of a duplicate. Single lines are left out of the duplicate check and
-    counted (`single_lines`, and a line in the summary). Round, weekend and under-limit judge each single line alone,
+    counted (`single_lines`), and the summary's first line says so ("...; 136 single lines not compared for
+    duplicates"), so a clean result never reads as "no duplicates". Round, weekend and under-limit judge each single line alone,
     and the why says "(one line; the rest of its entry is unknown)".
   - **1099:** a single line of a paying type is never read as a payment. It is left out of every vendor's total and
-    listed with its row (`single_lines`, and a line in the summary).
+    listed with its row (`single_lines`, and a line in the summary). A vendor such lines name is never `under`: it
+    is `unproved`, a new kind, with the amount and rows left out shown as partner unknown (`single_minor`,
+    `single_lines`), unless its counted payments are already at or over the threshold, when it stays `over` or
+    `no_w9`.
   - **flux:** a single line counts in its account's month, as every line does, and its citation says
     "(partner unknown)".
   - **journal:** builds its entries from a gross-to-net report, not from a ledger, so its entries hold no single

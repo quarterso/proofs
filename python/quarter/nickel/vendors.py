@@ -9,6 +9,9 @@
   undated    under the threshold on its dated payments, with payments that have no date and could bring it over.
              Never read as under: a payment with no date cannot be placed in a year, so the vendor is not proved under.
   under      paid less than the threshold, counting every payment to the vendor that has no date as well.
+  unproved   under the threshold on its counted payments, with lines of a paying type whose partner is unknown left
+             out. Never read as under: those lines may be payments, so the vendor is not proved under. Their amount
+             and rows are shown (partner unknown).
   card_only  every payment to the vendor went by card or through a payment processor, so none is counted.
 
 The books are general ledger exports read by Quarter Ingest 0.3.6 or later (kind books, type ledger_line), where each
@@ -25,7 +28,8 @@ unless you name its account.
 
 A line Quarter Ingest marks "single" (its partner is unknown, as in Xero Account Transactions) is half an entry at most,
 so its debits are not a payment: one of a paying type is never counted, and each is listed with its row
-(`single_lines`).
+(`single_lines`). A vendor such lines name is never `under` while they are left out: it is `unproved`, unless its
+counted payments are already at or over the threshold.
 
 A payment that names no one cannot be added to any vendor's total. It is never dropped: each one dated in the year (or
 with no date) is listed with its row and amount, and the command asks for a look until the books name the payee.
@@ -45,7 +49,7 @@ from quarter import money
 from quarter.nickel import flux
 
 FORMAT = "quarter-proofs-1099/1"
-KINDS = ("no_w9", "over", "mixed_currency", "undated", "under", "card_only")
+KINDS = ("no_w9", "over", "mixed_currency", "undated", "unproved", "under", "card_only")
 COLUMNS = (
     "kind",
     "vendor",
@@ -62,6 +66,8 @@ COLUMNS = (
     "undated_payments",
     "undated_minor",
     "undated_lines",
+    "single_minor",
+    "single_lines",
     "why",
 )
 # Transaction types that pay a vendor, as QuickBooks and Xero write them, compared without case.
@@ -134,8 +140,19 @@ def check(
     for (file, entry), group in sorted(entries.items()):
         party, kind = who.get((file, entry), (None, None))
         if any(ln.get("single") for ln in group) and (kind or "").casefold() in PAYING:
-            # Half an entry at most: its debits are not a payment, so it is listed and never counted.
-            halves += [f"{file}:{ln['line']}" if ln["line"] is not None else ln["where"] for ln in group]
+            # Half an entry at most: its debits are not a payment, so it is listed and never counted. The vendor it
+            # names is not proved under while it is left out.
+            cited = [f"{file}:{ln['line']}" if ln["line"] is not None else ln["where"] for ln in group]
+            halves += cited
+            day = group[0]["day"]
+            if party and key(party) and (len(day) != 10 or day[:4] == year):
+                v = vendors.setdefault(
+                    (key(party), group[0]["currency"]), {"names": set(), "paid": [], "excluded": [], "undated": []}
+                )
+                v["names"].add(party)
+                v.setdefault("single", []).append(
+                    (group[0]["day"], " ".join(cited), sum(ln["minor"] for ln in group if ln["minor"] > 0))
+                )
             continue
         if (kind or "").casefold() not in PAYING:
             if party and kind:
@@ -182,7 +199,9 @@ def check(
         loose = sum(m for _, _, m in v["undated"])
         over = bool(v["paid"]) and paid >= limit
         state = "not_checked" if on_file is None else "on_file" if vkey in on_file else "missing"
-        if not v["paid"] and not v["undated"]:
+        single = v.get("single", [])
+        single_minor = sum(m for _, _, m in single)
+        if not v["paid"] and not v["undated"] and not single:
             kind = "card_only"
         elif over and state == "missing":
             kind = "no_w9"
@@ -190,6 +209,8 @@ def check(
             kind = "over"
         elif v["undated"] and paid + loose >= limit:
             kind = "undated"
+        elif single:
+            kind = "unproved"
         else:
             kind = "under"
         f = money.fmt
@@ -204,6 +225,11 @@ def check(
             )
         if v["excluded"]:
             why += f" {len(v['excluded'])} card or processor payment(s) of {f(excluded, cur)} left out."
+        if single:
+            why += (
+                f" {len(single)} line(s) of a paying type, {f(single_minor, cur)} in all, are left out (partner "
+                "unknown)" + (", so this vendor is not proved under." if kind == "unproved" else ".")
+            )
         others = {c: m for c, m in paid_in.get(vkey, {}).items() if c != cur}
         if others and kind != "card_only" and not (cur == "USD" and kind in ("over", "no_w9")):
             kind = "mixed_currency"
@@ -230,6 +256,8 @@ def check(
                 "undated_payments": len(v["undated"]),
                 "undated_minor": loose,
                 "undated_lines": [w for _, w, _ in sorted(v["undated"])],
+                "single_minor": single_minor,
+                "single_lines": [w for _, w, _ in sorted(single)],
                 "why": why,
             }
         )
@@ -261,6 +289,7 @@ def summary(result: dict) -> str:
         + (f" ({c['no_w9']} with no W-9 on the list)" if result["w9_list"] else " (no W-9 list given)")
         + (f", {c['mixed_currency']} paid in more than one currency" if c["mixed_currency"] else "")
         + (f", {c['undated']} not proved under (payments with no date)" if c["undated"] else "")
+        + (f", {c['unproved']} not proved under (lines whose partner is unknown)" if c["unproved"] else "")
         + f", {c['under']} under, {c['card_only']} paid only by card or processor."
     )
     out = [head]

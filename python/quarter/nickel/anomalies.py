@@ -206,6 +206,8 @@ def summary(result: dict) -> str:
     head = (
         f"{result['entries']} entries from {result['period_from']} to {result['period_to']}: "
         + (", ".join(shown) or "nothing to ask about")
+        # A clean result with lines left out of the duplicate check must never read as "no duplicates".
+        + (f"; {result['single_lines']} single lines not compared for duplicates" if result.get("single_lines") else "")
         + "."
     )
     out = [head] + [f"- {a['kind'].replace('_', ' ')}: {a['why']}" for a in result["answers"]]
