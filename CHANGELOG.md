@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.17 (2026-12-06)
+
 - **close**: files that stop before the month never make it ready. A folder holding November 2026's ledger, trial
   balance and bank statement was "Ready to close" for March 2027 (and December, and September), exit 0, because no
   blocking check asked whether its files reach the month. Now tie-out needs a closing trial balance dated on the month's
@@ -36,7 +38,9 @@ while the version is below 1.0.0 a minor version may change the public interface
   on the shipped fixtures po_GTN5NoPayout (67.67) never appeared in the journal's output.
 - **Files that share a name are two files**: every command that reads several files now cites them by the path given
   when two share a base name (oct/transactions.csv and nov/transactions.csv, or the same General Ledger.csv saved in
-  two folders). The readers name a file by its base name, and the overlap merges told files apart by it. Before:
+  two folders). The readers name a file by its base name, and the overlap merges told files apart by it. Before this
+  release, two different files with the same name could drop or double amounts in twelve checks: ap, spend,
+  recurring, books-bank, feed, tie-out, flux, anomalies, schedule, aging, payroll and 1099. Before:
   - **ap**: the second payments.ach lost its payments as repeats of the first's. On the shipped example, 3 of 6
     payments vanished, the bank change and the duplicate among them, and the command exited 0 with "0 to a new
     account". The same bytes given twice are now read once and said.
