@@ -13,6 +13,7 @@ import contextlib
 import csv
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -222,10 +223,11 @@ class RealReaderTrialBalanceFindings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "tb.csv").write_text(UNEVEN_TB, encoding="utf-8")
-            head, _items = files.run(folder / "tb.csv")
             # Quarter Ingest 0.3.7 refused such a trial balance; 0.3.8 reads it with both findings.
-            if tuple(int(x) for x in head["tool_version"].split(".")[:3]) < (0, 3, 8):
-                self.skipTest(f"needs Quarter Ingest 0.3.8; the binary is {head['tool_version']}")
+            said = subprocess.run([files.binary(), "--version"], capture_output=True, text=True, check=True)
+            version = tuple(int(x) for x in said.stdout.split()[-1].split(".")[:3])
+            if version < (0, 3, 8):
+                self.skipTest(f"needs Quarter Ingest 0.3.8; the binary says {said.stdout.strip()}")
             (folder / "gl.csv").write_text(EVEN_LEDGER, encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
