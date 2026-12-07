@@ -6,6 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **journal**: money in the reconciliation report that no entry holds is no longer left out of the answer. Rows that
+  name a payout the payouts report does not hold, and rows that name no payout, are listed with their lines, named in
+  the summary's first line, and make the command exit 1. Before, gross to net listed them and journal said nothing:
+  on the shipped fixtures po_GTN5NoPayout (67.67) never appeared in the journal's output.
+
 ## 0.3.16 (2026-12-06)
 
 - **`quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB]`**: does the receivables aging summary
