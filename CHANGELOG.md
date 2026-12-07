@@ -8,8 +8,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 - **close**: files that stop before the month never make it ready. A folder holding November 2026's ledger, trial
   balance and bank statement was "Ready to close" for March 2027 (and December, and September), exit 0, because no
-  blocking check asked whether its files reach the month. Now tie-out needs a closing trial balance dated in the month,
-  and books-bank and feed need a bank line dated in the month; otherwise each is not run, with the reason, and the
+  blocking check asked whether its files reach the month. Now tie-out needs a closing trial balance dated on the month's
+  last day (one dated November 10 is not November's closing balance), and books-bank and feed need a bank line dated in the month; otherwise each is not run, with the reason, and the
   month is not ready. A statement that ends partway through the month is the statement-coverage work queued for
   Quarter Ingest 0.3.8.
 

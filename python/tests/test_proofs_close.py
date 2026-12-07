@@ -57,10 +57,21 @@ class Pack(unittest.TestCase):
             self.assertFalse(p["ready"], month)
             self.assertEqual({k: states(p)[k] for k in close.BLOCKING}, dict.fromkeys(close.BLOCKING, "not_run"))
             reasons = {c["check"]: c["reason"] for c in p["checks"]}
-            self.assertIn(f"the closing trial balance stands at 2026-11-30, not in {month}", reasons["tie-out"])
+            self.assertIn("the closing trial balance stands at 2026-11-30, not at ", reasons["tie-out"])
             self.assertIn(
                 f"the bank files have no line in {month} (they run 2026-10-06 to 2026-11-03)", reasons["feed"]
             )
+
+    def test_a_trial_balance_dated_inside_the_month_is_not_its_closing_one(self):
+        mid = [tb("Checking", 101200, 6, as_of="2026-11-10"), tb("Sales", -101200, 7, as_of="2026-11-10")]
+        p = pack(f("gl.csv", LEDGER), f("tb.csv", mid), f("bank.csv", BANK))
+        reason = {c["check"]: c["reason"] for c in p["checks"]}["tie-out"]
+        self.assertEqual(states(p)["tie-out"], "not_run")
+        self.assertIn("stands at 2026-11-10, not at 2026-11-30, the last day of 2026-11", reason)
+        self.assertFalse(p["ready"])
+        self.assertEqual(close._last_day("2026-02"), "2026-02-28")
+        self.assertEqual(close._last_day("2028-02"), "2028-02-29")
+        self.assertEqual(close._last_day("2026-12"), "2026-12-31")
 
     def test_a_bank_statement_for_another_month_leaves_books_bank_not_run(self):
         october = [i for i in BANK if i["record"]["occurred_at"].startswith("2026-10")]

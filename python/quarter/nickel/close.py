@@ -16,8 +16,8 @@ answers to look at; its count is in the index and its answers are in its own fol
 or the job refused it, with the reason. A check that did not run is never shown as clear.
 
 Tie-out, books-bank and feed are blocking: the month is ready only when all three ran and are clear. A blocking check
-speaks for the month only when its files reach into it: tie-out needs a closing trial balance dated in the month, and
-books-bank and feed need a bank line dated in the month. Files that stop before the month (or start after it) leave
+speaks for the month only when its files reach into it: tie-out needs a closing trial balance dated on the month's
+last day, and books-bank and feed need a bank line dated in the month. Files that stop before the month (or start after it) leave
 those checks not run, so November's files never make March ready. Flux,
 anomalies, payouts and gross-to-net are advisory: they inform a reviewer and never block, but their answers are counted and always shown, so a
 ready month with advisory answers says how many there are to look at. Nothing is recomputed here: each number is the job's own. The log names every file by its
@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import date, timedelta
 from decimal import Decimal
 
 from quarter.nickel import anomalies, books_bank, feed, flux, gross_to_net, payouts, tie_out
@@ -50,6 +51,13 @@ MODULES = {
     "payouts": payouts,
     "gross-to-net": gross_to_net,
 }
+
+
+def _last_day(month: str) -> str:
+    """The last day of a YYYY-MM month, as YYYY-MM-DD."""
+    year, mon = int(month[:4]), int(month[5:7])
+    nxt = date(year + mon // 12, mon % 12 + 1, 1)
+    return (nxt - timedelta(days=1)).isoformat()
 
 
 def _types(items: list) -> set:
@@ -167,9 +175,10 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
     else:
         if not balances:
             done["tie-out"] = not_run("no trial balance in the folder", ledger_files)
-        elif balances[-1][0][:7] != month:
+        elif balances[-1][0] != _last_day(month):
             done["tie-out"] = not_run(
-                f"the closing trial balance stands at {balances[-1][0]}, not in {month}; give the one for {month}",
+                f"the closing trial balance stands at {balances[-1][0]}, not at {_last_day(month)}, the last day of "
+                f"{month}; give the one for {month}'s close",
                 names,
             )
         elif len(balances) > 2:

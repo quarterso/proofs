@@ -127,7 +127,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   as the opening and the closing one. Files no check uses are listed, not ignored. Nothing is recomputed: every number
   is the job's own. Tie-out, books-bank and feed are blocking: the month is ready, and the
   exit code 0, only when all three ran and are clear. They run only on files that reach the month: tie-out needs a
-  closing trial balance dated in it, and books-bank and feed a bank line dated in it. Flux, anomalies, payouts and gross-to-net are advisory: they never block, their counts
+  closing trial balance dated on its last day, and books-bank and feed a bank line dated in it. Flux, anomalies, payouts and gross-to-net are advisory: they never block, their counts
   are always shown, and a ready month reads "Ready to close, N advisory item(s) to look at".
 - **ap**: `bank_changed`, `duplicate`, `paid`. Did we pay a vendor twice, or pay into a new bank account? Every bill
   payment in the files gets one answer. `bank_changed` is a vendor paid into an account it was never paid into before,
