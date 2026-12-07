@@ -4,10 +4,12 @@ reader), then group transactions by payee and answer, one row each:
 
   recurring      the same payee at a regular gap (weekly, monthly, quarterly or yearly), with a typical amount, when
                  it was last seen and when the next one is expected. 3 or more hits, or 2 for a yearly gap.
-  price_rise     a recurring payee whose amount only ever rose; the old line, the new line and the change are named.
+  price_rise     a recurring payee whose amount only ever rose; the first amount, the amount now and the whole change
+                 are named, with every step between (10.00 to 12.00 to 15.00 is a 5.00 rise in two steps).
   variable       a recurring payee whose amount moves up and down by more than 20% (a utility, say); never a rise.
   new_recurring  a recurring, steady-amount payee first seen in the last cycle of the period, not at its start.
-  refund         an opposite-sign line for a payee whose charges recur; never read as a price change or a new payee.
+  refund         opposite-sign lines for a payee whose charges recur, totalled, each named with its amount and day;
+                 never read as a price change or a new payee.
   duplicate      the same payee and amount, same direction, within 3 days; both lines are listed.
   fee            a line matching a fee rule (see fees.toml); the rule and the line are named.
 
@@ -247,22 +249,30 @@ def _classify(txns: list, cadence: str, period_start, period_end) -> dict:
 
     non_decreasing = all(b >= a for a, b in zip(mags, mags[1:]))
     if max(mags) > min(mags) and non_decreasing:
-        # The amount only ever rose: the last line at the old amount, the first at the new amount.
-        new_amt = mags[-1]
-        old_idx = max(i for i, m in enumerate(mags) if m != new_amt)
-        new_idx = old_idx + 1
+        # The amount only ever rose. The whole rise: the last line at the first amount, the first line at the amount
+        # now, and every step between, so a rise in two steps is never told as its last step alone.
+        cur = last.currency
+        old_amt, new_amt = mags[0], mags[-1]
+        old_idx = max(i for i, m in enumerate(mags) if m == old_amt)
+        new_idx = min(i for i, m in enumerate(mags) if m == new_amt)
+        steps = [i for i in range(1, len(mags)) if mags[i] > mags[i - 1]]
+        why = (
+            f"{txns[0].payee} rose from {money.fmt(old_amt, cur)} ({txns[old_idx].where}) to "
+            f"{money.fmt(new_amt, cur)} ({txns[new_idx].where}), {money.fmt(new_amt - old_amt, cur)} in all"
+        )
+        if len(steps) > 1:
+            why += f", in {len(steps)} steps: " + ", ".join(
+                f"{money.fmt(mags[i - 1], cur)} to {money.fmt(mags[i], cur)} ({txns[i].where})" for i in steps
+            )
         return _answer(
             "price_rise",
-            amount_minor=mags[new_idx],
-            old_amount_minor=mags[old_idx],
+            amount_minor=new_amt,
+            old_amount_minor=old_amt,
             new_amount_minor=new_amt,
-            change_minor=new_amt - mags[old_idx],
+            change_minor=new_amt - old_amt,
             old_line=txns[old_idx].where,
             new_line=txns[new_idx].where,
-            why=(
-                f"{txns[0].payee} rose from {money.fmt(mags[old_idx], last.currency)} ({txns[old_idx].where}) to "
-                f"{money.fmt(new_amt, last.currency)} ({txns[new_idx].where})"
-            ),
+            why=why,
             **common,
         )
 
@@ -411,19 +421,22 @@ def check(records: list, as_of: str | None = None, fees: str | None = None, inpu
         if not payee or recurring_sign is None or sign == recurring_sign:
             continue
         group = sorted(group, key=lambda t: (t.day, t.where))
+        total = sum(abs(t.minor) for t in group)
+        each = ", ".join(f"{money.fmt(abs(t.minor), currency)} on {t.day.isoformat()}" for t in group)
         answers.append(
             _answer(
                 "refund",
                 payee=payee,
                 currency=currency,
-                amount_minor=abs(group[0].minor),
+                amount_minor=total,
                 direction=_direction(group[0].minor),
                 count=len(group),
                 last_seen=group[-1].day.isoformat(),
                 lines=[t.where for t in group],
                 why=(
-                    f"{payee} {money.fmt(abs(group[0].minor), currency)} back on "
-                    f"{group[-1].day.isoformat()}, the opposite way to its recurring charge (a refund)"
+                    f"{payee} {money.fmt(total, currency)} back"
+                    + (f" in {len(group)} lines ({each})" if len(group) > 1 else f" on {group[0].day.isoformat()}")
+                    + ", the opposite way to its recurring charge (a refund)"
                 ),
             )
         )
