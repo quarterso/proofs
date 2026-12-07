@@ -12,6 +12,7 @@ All ids and amounts are made up.
 import contextlib
 import csv
 import io
+import json
 import os
 import sys
 import tempfile
@@ -204,3 +205,70 @@ class RealReaderCardDirection(unittest.TestCase):
 
     def test_the_positive_and_signed_card_files_agree(self):
         self.assertEqual(self.directions("card-positive.csv"), self.directions("card-signed.csv"))
+
+
+# QuickBooks Online's current general ledger writes each Amount in its account's own sense, so Quarter Ingest reads it
+# only with the Account List. Every name and amount here is invented, in the export's layout.
+DISTRIBUTION_LEDGER = """Example Pottery Co.,,,,,,,,,
+General Ledger,,,,,,,,,
+"September 1-December 31, 2026",,,,,,,,,
+
+,Distribution account,Transaction date,Transaction type,Num,Name,Description,Split,Amount,Balance
+Checking,,,,,,,,,
+,Checking,09/15/2026,Deposit,,Birch Cafe,,Sales,100.00,100.00
+,Checking,10/02/2026,Deposit,,Alder Studio,,Sales,250.00,350.00
+,Checking,10/09/2026,Expense,7,Delta Power,,Utilities,-40.00,310.00
+Total for Checking,,,,,,,,$310.00,
+Sales,,,,,,,,,
+,Sales,09/15/2026,Deposit,,Birch Cafe,,Checking,100.00,100.00
+,Sales,10/02/2026,Deposit,,Alder Studio,,Checking,250.00,350.00
+Total for Sales,,,,,,,,$350.00,
+Utilities,,,,,,,,,
+,Utilities,10/09/2026,Expense,7,Delta Power,,Checking,40.00,40.00
+Total for Utilities,,,,,,,,$40.00,
+"""
+ACCOUNT_LIST = """Example Pottery Co.,,,,
+Account List,,,,
+
+Account Name,Type,Detail type,Description,Total balance
+Checking,Bank,Checking,,310.00
+Sales,Income,Sales of Product Income,,
+Utilities,Expenses,Utilities,,
+TOTAL,,,,$310.00
+"""
+
+
+@unittest.skipUnless(os.environ.get("QUARTER_INGEST_BIN"), "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
+class RealReaderAccountList(unittest.TestCase):
+    def run_flux(self, *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "gl.csv").write_text(DISTRIBUTION_LEDGER, encoding="utf-8")
+            (folder / "accounts.csv").write_text(ACCOUNT_LIST, encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            args = ["flux", str(folder / "gl.csv"), "--month", "2026-10", "--json"]
+            args += [str(folder / x) if x.endswith(".csv") else x for x in extra]
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = proofs.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_without_the_account_list_the_ledger_is_refused_in_ingests_words(self):
+        code, _out, err = self.run_flux()
+        self.assertEqual(code, 2)
+        self.assertIn("gl.csv: ", err)
+        self.assertIn(
+            "import the account list first: in QuickBooks Online open Reports, run Account List, export it as CSV, "
+            "and give it with --accounts FILE",
+            err,
+        )
+
+    def test_with_the_account_list_each_line_reads_on_its_side(self):
+        code, out, err = self.run_flux("--accounts", "accounts.csv")
+        self.assertNotEqual(code, 2, err)
+        net = {a["account"]: a["amount_minor"] for a in json.loads(out)["answers"]}
+        self.assertEqual(net, {"Checking": 21_000, "Sales": -25_000, "Utilities": 4_000})
+
+    def test_an_account_list_that_is_not_there_is_refused(self):
+        code, _out, err = self.run_flux("--accounts", "missing.csv")
+        self.assertEqual(code, 2)
+        self.assertIn("no such file", err)

@@ -21,6 +21,16 @@ while the version is below 1.0.0 a minor version may change the public interface
   stands: a party whose amounts match is `unproved`, and the total says it "ties only with the ledger's opening
   balance, which names no party". On the Xero US demo company the totals now meet to the cent (A/R 9,172.63, A/P
   10,291.84); before, they differed by exactly the opening balances (8,852.50 and 2,298.92).
+- **Reads through Quarter Ingest v0.3.8** (was v0.3.7; same contract and schema hash), which reads QuickBooks
+  Online's current general ledger with its Account List, Xero Account Transactions, a Xero US trial balance and both
+  A/P agings.
+- **`--accounts FILE` on every command that reads a general ledger** (books-bank, feed, tie-out, close, flux,
+  anomalies, 1099, schedule, payroll and aging): the QuickBooks Online Account List, handed to Quarter Ingest for a
+  ledger that needs it. QuickBooks Online's current general ledger (with a Distribution account column) is read only
+  with it. Without it, that ledger is refused in Quarter Ingest's own words: "import the account list first: in
+  QuickBooks Online open Reports, run Account List, export it as CSV, and give it with --accounts FILE". Before, the
+  ledger was refused with "no reader reads this file whole". Every other ledger reads as before; the list is used only
+  when Quarter Ingest asks for it.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance
