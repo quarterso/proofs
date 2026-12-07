@@ -98,7 +98,9 @@ def unchecked(result: dict, month: str) -> int:
 
 def _to_review(check: str, result: dict, month: str) -> int:
     if check == "tie-out":
-        return result["counts"]["explained"] + result["counts"]["differs"]
+        # An account whose periods differ is not tied, so it is never clear.
+        c = result["counts"]
+        return c["explained"] + c["differs"] + c.get("periods_differ", 0)
     if check == "books-bank":
         return result["counts"]["books_only"] + result["counts"]["bank_only"] + unchecked(result, month)
     if check == "feed":

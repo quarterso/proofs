@@ -116,6 +116,14 @@ class Close(unittest.TestCase):
         self.assertEqual([x["file"] for x in found["ledger"]], ["at.xlsx"])
         self.assertEqual(found["unused"], [])
 
+    def test_accounts_whose_periods_differ_keep_the_month_from_closing(self):
+        from quarter.nickel import close
+
+        p = close.run([("at.xlsx", "0" * 64, LEDGER, None), ("tb.xlsx", "0" * 64, YTD, None)], "2026-12", None, list)
+        tie = next(c for c in p["checks"] if c["check"] == "tie-out")
+        self.assertEqual((tie["state"], tie["to_review"]), ("review", 2))
+        self.assertFalse(p["ready"])
+
 
 REAL = os.environ.get("QUARTER_REAL_EXPORTS")
 

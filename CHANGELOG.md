@@ -21,7 +21,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 - **close: a ledger that states opening balances is the pack's ledger.** A Xero Account Transactions export holds
   `opening_balance_line` records beside its ledger lines; close set it aside as "no check in the close pack uses this
   kind of file yet", so its tie-out, books-bank, feed, flux and anomalies never ran. It is now the ledger, and its
-  tie-out uses its opening balances.
+  tie-out uses its opening balances. An account that is `periods_differ` is counted to review, so tie-out is never
+  clear while any account's periods differ.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance
