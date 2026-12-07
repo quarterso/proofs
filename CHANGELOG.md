@@ -14,6 +14,13 @@ while the version is below 1.0.0 a minor version may change the public interface
   `vendor`, and the format is `quarter-proofs-ap-aging/1`. It reads the QuickBooks Online A/P Aging Summary and the
   Xero Aged Payables that Quarter Ingest 0.3.8 reads as `payable_aging_line`. A receivables aging given to it is
   refused, and the other way round.
+- **aging and ap-aging use the ledger's own opening balance.** When no `--opening` trial balance is given and the
+  ledger states opening balances (`opening_balance_line`, as Quarter Ingest reads Xero's Account Transactions), the
+  control account starts from its opening balance, and the answers say "opening from the ledger at 2026-09-30". The
+  opening balance names no customer or vendor, so it is never assigned to anyone and no party is ever tied while it
+  stands: a party whose amounts match is `unproved`, and the total says it "ties only with the ledger's opening
+  balance, which names no party". On the Xero US demo company the totals now meet to the cent (A/R 9,172.63, A/P
+  10,291.84); before, they differed by exactly the opening balances (8,852.50 and 2,298.92).
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance

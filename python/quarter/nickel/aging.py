@@ -59,6 +59,8 @@ TOTAL_KINDS = ("total_no_ledger", "total_wrong_side", "total_differs", "total_of
 CUSTOMER_KINDS = ("differs", "aging_only", "ledger_only", "unassigned", "unproved", "tied")
 KINDS = TOTAL_KINDS + CUSTOMER_KINDS
 TIED = ("total_tied", "tied")
+# What an aging answer says when only the ledger's own opening balance, which names no one, makes it equal.
+ONLY = "ties only with the ledger's opening balance, which names no party"
 # The two books an aging is read against. sign turns a ledger balance (debits positive) into the aging's own sense.
 RECEIVABLES = {
     "record": "aging_line",
@@ -144,6 +146,32 @@ def _aging(aging_items: list, aging_name: str, book: dict = RECEIVABLES) -> tupl
     return days.pop(), rows
 
 
+def _ledger_openings(items: list) -> tuple:
+    """The ledger's own opening balances (opening_balance_line, as Xero's Account Transactions report states them), as
+    ({(account, currency): (minor, where)}, the day they stand at), or ({}, None) when the ledger states none."""
+    out: dict = {}
+    days: set = set()
+    for i in items:
+        rec = i.get("record") or {}
+        if rec.get("type") != "opening_balance_line":
+            continue
+        key = (rec.get("account"), (rec.get("currency") or "USD").upper())
+        out[key] = (int(rec["balance_minor"]), f"{i.get('file') or 'books'} line {i.get('line')}")
+        days.add(str(rec.get("as_of"))[:10])
+    if len(days) > 1:
+        raise ValueError("the ledger's opening balances stand at more than one day")
+    return out, (days.pop() if days else None)
+
+
+def _from(source: str | None, opened: str | None) -> str:
+    """Where the opening balance came from, as the answers say it."""
+    if source == "ledger":
+        return f"opening from the ledger at {opened}"
+    if source == "trial balance":
+        return f"opening from the opening trial balance at {opened}"
+    return ""
+
+
 def _cite(ln: dict) -> str:
     return f"{ln['file']} line {ln['line']}" if ln.get("line") is not None else ln["where"]
 
@@ -162,8 +190,12 @@ def check(
     the opening trial balance is not before the aging's day."""
     as_of, rows = _aging(aging_items, aging_name, book)
     opening, opened = tie_out.balances(opening_items) if opening_items else ({}, None)
+    source = "trial balance" if opening_items else None
+    if not opening_items:
+        opening, opened = _ledger_openings(books_items)
+        source = "ledger" if opened is not None else None
     if opened is not None and opened >= as_of:
-        raise ValueError(f"the opening trial balance ({opened}) is not before the aging's day {as_of}")
+        raise ValueError(f"the opening balances ({opened}) are not before the aging's day {as_of}")
     every = flux.lines(books_items)
     if not every:
         raise ValueError("the books have no ledger lines")
@@ -194,7 +226,7 @@ def check(
     cleared: set = set()
     currencies = sorted({r["currency"] for r in rows} | {ln["currency"] for ln in counted} | set(start))
     for cur in currencies:
-        got, paid = _currency(cur, as_of, name, rows, counted, later, start, f, book)
+        got, paid = _currency(cur, as_of, name, rows, counted, later, start, f, book, _from(source, opened))
         answers += got
         cleared |= paid
     order = {k: n for n, k in enumerate(KINDS)}
@@ -215,6 +247,7 @@ def check(
         "as_of": as_of,
         "account": name,
         "opening": opened,
+        "opening_from": source,
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "later_lines": len(later),
         f"cleared_{book['who']}s": len(cleared),
@@ -225,7 +258,16 @@ def check(
 
 
 def _currency(
-    cur: str, as_of: str, account: str, rows: list, counted: list, later: list, start: dict, f, book: dict = RECEIVABLES
+    cur: str,
+    as_of: str,
+    account: str,
+    rows: list,
+    counted: list,
+    later: list,
+    start: dict,
+    f,
+    book: dict = RECEIVABLES,
+    said_from: str = "",
 ) -> tuple:
     """One currency's answers (its customers, its unassigned lines and its total), and the customers the ledger names
     at a zero balance on the day that the aging rightly leaves out. `counted` holds only lines on or before the day."""
@@ -291,7 +333,10 @@ def _currency(
                 a["why"] += f" The ledger is {f(abs(diff), cur)} {'over' if diff > 0 else 'under'} the aging."
             elif unassigned:
                 a["kind"] = "unproved"
-                a["why"] += f" Equal, but ledger lines that name no {who} could be this {who}'s, so not proved."
+                if opening and said_from.startswith("opening from the ledger") and not loose:
+                    a["why"] += f" Equal, but the account {ONLY}, so this {who} is not proved."
+                else:
+                    a["why"] += f" Equal, but ledger lines that name no {who} could be this {who}'s, so not proved."
             else:
                 a["kind"] = "tied"
         out.append(a)
@@ -300,7 +345,8 @@ def _currency(
         held = loose_minor + (opening or 0)
         why = f"{len(loose)} ledger line(s) on {account} name no {who}, {f(loose_minor, cur, sign=True)} in all."
         if opening:
-            why += f" The opening balance of {f(opening, cur, sign=True)} names no {who} either."
+            why += f" The opening balance of {f(opening, cur, sign=True)} names no {who} either"
+            why += f" ({said_from})." if said_from else "."
         why += f" Until each is given its {who}, no {who} ties."
         out.append(
             {
@@ -319,7 +365,12 @@ def _currency(
                 "why": why,
             }
         )
-    out.append(_total(cur, as_of, account, aging, lines, after, opening, out, f, book))
+    total = _total(cur, as_of, account, aging, lines, after, opening, out, f, book)
+    if opening is not None and said_from:
+        total["why"] += f" The balance includes its {said_from}."
+        if opening and said_from.startswith("opening from the ledger") and total["difference_minor"] == 0:
+            total["why"] += f" The total {ONLY}."
+    out.append(total)
     return out, cleared
 
 
@@ -439,4 +490,9 @@ def summary(result: dict) -> str:
         )
     if result["opening"] is None:
         out.append("- No opening trial balance was given: the balance is the ledger's own lines from its first day.")
+    elif result.get("opening_from") == "ledger":
+        out.append(
+            f"- The opening balance is the ledger's own, at {result['opening']}. It names no {who}, so no {who} ties "
+            "until it is assigned."
+        )
     return "\n".join(out)
