@@ -92,6 +92,29 @@ class Kinds(unittest.TestCase):
         self.assertEqual(flux.check(small_amt)["counts"]["steady"], 1)
         self.assertEqual(flux.check(small_amt, min_major=Decimal(50))["counts"]["up"], 1)
 
+    def test_a_month_whose_lines_cancel_out_is_not_called_empty(self):
+        # Before: "stopped: Consulting: nothing in 2026-11" beside its own two November lines of +8,000 and -8,000.
+        items = [
+            line("Consulting", "2026-10-10", 600000, "k1"),
+            line("Consulting", "2026-11-20", 800000, "k2"),
+            line("Consulting", "2026-11-21", -800000, "k3"),
+            line("Rent", "2026-10-01", 350000, "r1"),
+            line("Rent", "2026-11-01", 350000, "r2"),
+        ]
+        a = by_account(flux.check(items))[("Consulting", "USD")]
+        self.assertEqual((a["kind"], a["amount_minor"], a["count"]), ("stopped", 0, 2))
+        self.assertTrue(
+            a["why"].startswith("Consulting: 0.00 USD net in 2026-11 (2 line(s) that cancel out), 6,000.00")
+        )
+        self.assertNotIn("nothing in", a["why"])
+        back = [line("Rent", "2026-10-01", 350000, "r1"), line("Rent", "2026-11-01", 350000, "r2")]
+        back += [line("Fees", "2026-10-03", 70000, "f1"), line("Fees", "2026-10-04", -70000, "f2")]
+        back += [line("Fees", "2026-11-03", 90000, "f3")]
+        b = by_account(flux.check(back))[("Fees", "USD")]
+        self.assertEqual(b["kind"], "new")
+        self.assertIn("0.00 USD net in 2026-10 (2 line(s) that cancel out)", b["why"])
+        self.assertIn("nothing in 2026-10", by_account(flux.check(OCT_NOV))[("Travel", "USD")]["why"])
+
     def test_steady_answers_cite_nothing(self):
         a = by_account(flux.check(OCT_NOV))[("Rent", "USD")]
         self.assertEqual(a["lines"], [])

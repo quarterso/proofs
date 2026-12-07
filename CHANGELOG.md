@@ -6,6 +6,9 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **flux**: a month whose lines cancel out is no longer called empty. An account with +8,000.00 and -8,000.00 in
+  November read "stopped: nothing in 2026-11" beside its own two November lines; it now reads "0.00 USD net in 2026-11
+  (2 line(s) that cancel out)". The kind is unchanged: the net activity did stop.
 - **recurring**: a price rise is the whole rise. A charge that went 10.00, 12.00, 15.00 was told as "rose from 12.00
   to 15.00" with a change of 3.00, and the first 2.00 was not shown. Now `old_amount_minor` is the first amount,
   `change_minor` the whole rise, and the why names every step.
