@@ -6,6 +6,18 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB]`**: does the receivables aging summary
+  tie to the A/R control account? The aging's total against the account's ledger balance on the aging's own day,
+  per currency, then each customer against the ledger lines that name it. Lines after the day are left out and
+  counted; a ledger with no line by then is not a zero balance. A credit balance never ties with an aging that is
+  owed. A customer in only one of the two, and lines that name no customer, are their own answers, and no customer is
+  called tied while unassigned lines exist. Equal totals with any customer apart are `total_offset`, never a tie: its
+  line begins "Does not tie:" and gives how much the ledger is over the aging and how much under (`over_minor`,
+  `under_minor`). Customer names must match exactly; a name that differs by case, spacing or punctuation comes out
+  as `aging_only` beside `ledger_only`. A name map is planned. An example is in `examples/aging`.
+- **Reads through Quarter Ingest v0.3.7** (was v0.3.6; same contract and schema hash), which reads a QuickBooks or
+  Xero receivables aging summary as `aging_line` records.
+
 ## 0.3.15 (2026-12-06)
 
 - **Fixed: a bank statement that covers part of a month no longer gives a clear month.** `books-bank` and `feed`
