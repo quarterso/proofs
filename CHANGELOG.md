@@ -6,6 +6,10 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **flux**: a month whose lines cancel out is no longer called empty. An account with +8,000.00 and -8,000.00 in
+  November read "stopped: nothing in 2026-11" beside its own two November lines; it now reads "0.00 USD net in 2026-11
+  (2 line(s) that cancel out)". The kind is unchanged: the net activity did stop.
+
 - **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
   its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
   check with a blank Name vanished from the answers and the summary.
