@@ -12,7 +12,6 @@ while the version is below 1.0.0 a minor version may change the public interface
 - **recurring**: refunds for a recurring payee are totalled and each is named. Refunds of 20.00 and 300.00 were told as
   "20.00 back on" the day of the 300.00 one. Now `amount_minor` is the total (320.00) and the why lists each amount
   and day.
-
 - **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
   its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
   check with a blank Name vanished from the answers and the summary.
