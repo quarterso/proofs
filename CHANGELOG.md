@@ -6,6 +6,21 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB]`**: does the payables aging summary
+  tie to the A/P control account, in total and by vendor? It mirrors `aging` with the side changed. A/P is a credit
+  account, and the aging writes money owed to a vendor as a positive amount, so 1,200.00 owed ties only to a 1,200.00
+  credit balance. A vendor's debit balance stays on its own row: an aging that nets it into another vendor gives
+  `differs` beside `ledger_only` and a `total_offset`, never a tie. Answers name `vendor`, the table's column is
+  `vendor`, and the format is `quarter-proofs-ap-aging/1`. It reads the QuickBooks Online A/P Aging Summary and the
+  Xero Aged Payables that Quarter Ingest 0.3.8 reads as `payable_aging_line`. A receivables aging given to it is
+  refused, and the other way round.
+- **aging and ap-aging use the ledger's own opening balance.** When no `--opening` trial balance is given and the
+  ledger states opening balances (`opening_balance_line`, as Quarter Ingest reads Xero's Account Transactions), the
+  control account starts from its opening balance, and the answers say "opening from the ledger at 2026-09-30". The
+  opening balance names no customer or vendor, so it is never assigned to anyone and no party is ever tied while it
+  stands: a party whose amounts match is `unproved`, and the total says it "ties only with the ledger's opening
+  balance, which names no party". On the Xero US demo company the totals now meet to the cent (A/R 9,172.63, A/P
+  10,291.84); before, they differed by exactly the opening balances (8,852.50 and 2,298.92).
 - **tie-out and schedule use the ledger's own opening balances, and say so.** When no `--opening` trial balance is
   given and the ledger states opening balances (`opening_balance_line`, as Quarter Ingest reads Xero's Account
   Transactions), each account starts from its opening balance, and the result says `opening_from: "ledger"` and gives

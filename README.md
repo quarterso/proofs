@@ -73,6 +73,7 @@ python3 -I python/bin/quarter-proofs 1099 BOOKS... --year YYYY --threshold AMOUN
 python3 -I python/bin/quarter-proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -191,6 +192,14 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   netted: equal totals with any customer apart are `total_offset`, never a tie; its line begins "Does not tie:" and
   says how much the ledger is over the aging and how much under, summed over the answers below. Each currency is its own answer.
   Exit 0 only when everything ties.
+- **ap-aging**: the same answers as `aging`, for a payables aging summary (QuickBooks Online A/P Aging Summary CSV or
+  Xero Aged Payables .xlsx, read by Quarter Ingest 0.3.8 as `payable_aging_line`) against the A/P control account.
+  One answer per vendor. A/P is a credit account: 1,200.00 owed to a vendor is a 1,200.00 credit balance. A vendor's
+  debit balance (a credit the vendor owes back) is negative in the aging and a debit in the ledger, and stays on its
+  own row; it is never set against another vendor. (`ap` is a different check: duplicate ACH payments.)
+  Both aging checks start the control account from the ledger's own opening balance when the ledger states one and
+  no `--opening` trial balance is given, and say so; that opening balance names no party, so no party ties while it
+  stands.
 - **payroll**: `differs`, `not_separable`, `not_mapped`, `not_in_ledger`, `tied_on_side`, `tied`. Does the payroll register tie to
   the ledger? The register has one row per pay run with a `pay_date`, optionally a `period_end`, and a column per
   component (gross, employee_taxes, employer_taxes, net, any others). The map says which account and side each
