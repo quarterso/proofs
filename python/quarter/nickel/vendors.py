@@ -3,6 +3,9 @@
 
   no_w9      paid at or over the threshold and not on the W-9 list you gave. Listed first.
   over       paid at or over the threshold (and on the W-9 list, when one was given).
+  mixed_currency  paid in more than one currency. The threshold is in US dollars and nothing here converts, so 400.00
+             USD and 300.00 in another currency is never read as under; each currency's total is shown. A US dollar
+             total at or over the threshold on its own is still over.
   undated    under the threshold on its dated payments, with payments that have no date and could bring it over.
              Never read as under: a payment with no date cannot be placed in a year, so the vendor is not proved under.
   under      paid less than the threshold, counting every payment to the vendor that has no date as well.
@@ -38,7 +41,7 @@ from quarter import money
 from quarter.nickel import flux
 
 FORMAT = "quarter-proofs-1099/1"
-KINDS = ("no_w9", "over", "undated", "under", "card_only")
+KINDS = ("no_w9", "over", "mixed_currency", "undated", "under", "card_only")
 COLUMNS = (
     "kind",
     "vendor",
@@ -157,6 +160,11 @@ def check(
             continue
         v["excluded" if card else "paid"].append((day, where, paid))
 
+    # The currencies each vendor was paid in (dated or not), card payments aside.
+    paid_in: dict = {}
+    for (vkey, cur), v in vendors.items():
+        if v["paid"] or v["undated"]:
+            paid_in.setdefault(vkey, {})[cur] = sum(m for _, _, m in v["paid"] + v["undated"])
     answers = []
     for (vkey, cur), v in vendors.items():
         limit = money.to_minor(threshold_major, cur)
@@ -187,6 +195,13 @@ def check(
             )
         if v["excluded"]:
             why += f" {len(v['excluded'])} card or processor payment(s) of {f(excluded, cur)} left out."
+        others = {c: m for c, m in paid_in.get(vkey, {}).items() if c != cur}
+        if others and kind != "card_only" and not (cur == "USD" and kind in ("over", "no_w9")):
+            kind = "mixed_currency"
+            why += (
+                f" Also paid {', '.join(f(m, c) for c, m in sorted(others.items()))} in {year}. The threshold is in US "
+                "dollars and amounts in other currencies are not converted, so this vendor is not proved under."
+            )
         if kind == "no_w9":
             why += " No W-9 on the list."
         answers.append(
@@ -234,6 +249,7 @@ def summary(result: dict) -> str:
     head = (
         f"Vendors paid in {result['year']}, threshold {result['threshold']}: {c['over'] + c['no_w9']} at or over"
         + (f" ({c['no_w9']} with no W-9 on the list)" if result["w9_list"] else " (no W-9 list given)")
+        + (f", {c['mixed_currency']} paid in more than one currency" if c["mixed_currency"] else "")
         + (f", {c['undated']} not proved under (payments with no date)" if c["undated"] else "")
         + f", {c['under']} under, {c['card_only']} paid only by card or processor."
     )

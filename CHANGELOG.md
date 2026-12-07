@@ -12,6 +12,9 @@ while the version is below 1.0.0 a minor version may change the public interface
 - **1099**: a vendor under the threshold on its dated payments, whose payments with no date could bring it over, is
   the new kind `undated`, never `under`; every answer now carries `undated_payments`, `undated_minor` and
   `undated_lines`.
+- **1099**: a vendor paid in more than one currency is the new kind `mixed_currency`, never `under`: the threshold is
+  in US dollars and nothing is converted, so 400.00 USD and 300.00 CAD is not proved under. Each currency's total is
+  shown; a US dollar total at or over the threshold on its own stays `over`.
 
 ## 0.3.16 (2026-12-06)
 

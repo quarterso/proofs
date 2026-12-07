@@ -1406,7 +1406,7 @@ def vendors_1099(args: list[str]) -> int:
         print(vendors_job.summary(result))
         print(f"Answers: {folder} (answers.csv and answers.jsonl: every vendor, with the rows behind its total)")
     c = result["counts"]
-    return 1 if c["over"] + c["no_w9"] + c["undated"] or result["unnamed_payments"] else 0
+    return 1 if c["over"] + c["no_w9"] + c["mixed_currency"] + c["undated"] or result["unnamed_payments"] else 0
 
 
 def main(args: list[str]) -> int:

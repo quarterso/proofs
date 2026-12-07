@@ -76,7 +76,26 @@ class Totals(unittest.TestCase):
             "2026-04-01", 70000, "e-2", "Alder Design", currency="JPY"
         )
         got = {a["currency"]: (a["kind"], a["threshold_minor"]) for a in run(items)["answers"]}
-        self.assertEqual(got, {"USD": ("over", 60000), "JPY": ("over", 600)})
+        self.assertEqual(got, {"USD": ("over", 60000), "JPY": ("mixed_currency", 600)})
+
+    def test_a_vendor_paid_in_two_currencies_under_in_each_is_mixed_never_under(self):
+        items = pay("2026-03-01", 40000, "e-1", "Alder Design") + pay(
+            "2026-04-01", 30000, "e-2", "Alder Design", currency="CAD"
+        )
+        r = run(items)
+        got = {a["currency"]: (a["kind"], a["paid_minor"]) for a in r["answers"]}
+        self.assertEqual(got, {"USD": ("mixed_currency", 40000), "CAD": ("mixed_currency", 30000)})
+        usd = next(a for a in r["answers"] if a["currency"] == "USD")
+        self.assertIn("Also paid 300.00 CAD in 2026. The threshold is in US dollars", usd["why"])
+        self.assertEqual(r["counts"]["under"], 0)
+        self.assertIn("2 paid in more than one currency", vendors.summary(r))
+
+    def test_a_card_only_currency_does_not_make_a_vendor_mixed(self):
+        items = pay("2026-03-01", 40000, "e-1", "Alder Design") + pay(
+            "2026-04-01", 30000, "e-2", "Alder Design", currency="CAD", kind="Credit Card Expense"
+        )
+        got = {a["currency"]: a["kind"] for a in run(items)["answers"]}
+        self.assertEqual(got, {"USD": "under", "CAD": "card_only"})
 
     def test_a_payment_with_no_date_is_counted_apart_never_dropped_silently(self):
         r = run(pay("", 90000, "e-1", "Alder Design") + pay("2026-03-01", 10000, "e-2", "Alder Design"))
@@ -135,7 +154,9 @@ class Cards(unittest.TestCase):
 
     def test_card_only_is_never_over_whatever_the_amount(self):
         r = run(pay("2026-04-01", 9000000, "e-1", "Alder Design", kind="Credit Card Expense"))
-        self.assertEqual(r["counts"], {"no_w9": 0, "over": 0, "undated": 0, "under": 0, "card_only": 1})
+        self.assertEqual(
+            r["counts"], {"no_w9": 0, "over": 0, "mixed_currency": 0, "undated": 0, "under": 0, "card_only": 1}
+        )
 
 
 class W9(unittest.TestCase):
