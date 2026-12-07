@@ -6,6 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **ap**: two different payment files that share a name (oct/payments.ach and nov/payments.ach) are both read. Before,
+  the second file's payments were taken for repeats of the first's and dropped: on the shipped example, renamed this
+  way, 3 of 6 payments vanished with the bank change and the duplicate in them, and the command exited 0 saying "0 to a
+  new account". Such files are now cited by the path given. The same bytes given twice are read once and said.
+
 - **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
   its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
   check with a blank Name vanished from the answers and the summary.

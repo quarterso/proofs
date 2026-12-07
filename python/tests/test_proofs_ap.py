@@ -107,6 +107,39 @@ class Command(unittest.TestCase):
         self.assertEqual(sorted(r["kind"] for r in rows), ["bank_changed", "paid"])
         self.assertIn("1 to a new account", out)
 
+    def test_two_files_that_share_a_name_are_both_read(self):
+        # oct/payments.ach and nov/payments.ach: before, the second file's lines were taken for the first's and dropped,
+        # with the bank change in them.
+        for month in ("oct", "nov"):
+            (self.dir / month).mkdir()
+            (self.dir / month / "payments.ach").write_text(f"{month} bytes")
+        canned = {
+            "oct/payments.ach": lines(CONTRACT, pay("Northpeak", "2026-10-06", 412500, 3, file="payments.ach")),
+            "nov/payments.ach": lines(
+                CONTRACT, pay("Northpeak", "2026-11-13", 231000, 3, account="bafp_two", file="payments.ach")
+            ),
+        }
+        out = io.StringIO()
+        with StandIn(outputs=canned), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = proofs.main(
+                [
+                    "ap",
+                    str(self.dir / "oct/payments.ach"),
+                    str(self.dir / "nov/payments.ach"),
+                    "--out",
+                    str(self.dir / "a"),
+                ]
+            )
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("2 payment(s), 6,435.00 USD in all: 1 to a new account", out.getvalue())
+        self.assertIn(f"{self.dir / 'nov/payments.ach'} line 3", out.getvalue())
+
+    def test_the_same_bytes_given_twice_are_read_once_and_said(self):
+        code, out, _ = self.run_cli(self.dir / "week-1.ach", self.dir / "week-1.ach", "--out", self.dir / "ans")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 payment(s)", out)
+        self.assertIn("read once: " + str(self.dir / "week-1.ach"), out)
+
     def test_a_file_with_no_vendor_payments_is_refused(self):
         code, _, err = self.run_cli(self.dir / "bank.csv")
         self.assertEqual(code, 2)

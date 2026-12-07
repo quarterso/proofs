@@ -22,14 +22,17 @@ def lines(*items):
 
 
 class StandIn:
-    """A fake quarter-ingest. `outputs` maps a file name to the stdout printed when that file is read."""
+    """A fake quarter-ingest. `outputs` maps a file name, or its folder and name (nov/payments.ach), to the stdout
+    printed when that file is read."""
 
     def __init__(self, stdout="", stderr="", code=0, outputs=None):
         self.dir = tempfile.TemporaryDirectory()
         self.path = Path(self.dir.name) / "quarter-ingest"
         self.path.write_text(
             f"#!{sys.executable}\nimport os, sys\nouts = {outputs or {}!r}\n"
-            f"name = os.path.basename(sys.argv[-1])\nsys.stdout.write(outs.get(name, {stdout!r}))\n"
+            f"name = os.path.basename(sys.argv[-1])\n"
+            f"near = os.path.basename(os.path.dirname(sys.argv[-1])) + '/' + name\n"
+            f"sys.stdout.write(outs.get(near, outs.get(name, {stdout!r})))\n"
             f"sys.stderr.write({stderr!r})\nsys.exit({code})\n"
         )
         self.path.chmod(self.path.stat().st_mode | stat.S_IXUSR)

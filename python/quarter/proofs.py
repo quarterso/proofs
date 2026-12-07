@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import hashlib
 import io
 import json
@@ -752,10 +753,20 @@ def ap(args: list[str]) -> int:
     try:
         records: list = []
         shas: list[str] = []
+        repeated: list[str] = []
+        # Two different files may share a name (oct/payments.ach, nov/payments.ach): each is then cited by the path as
+        # given, so neither file's lines are taken for the other's. The same bytes given twice are read once.
+        names = [Path(n).name for n in a.files]
+        clash = len(set(names)) < len(names)
         for name in a.files:
             got, sha = _read(Path(name), None)
             if not any(r.type == "bill_payment" for r in got):
                 raise Refused(f"{Path(name).name}: no vendor payments in it; give the payment files your bank sent")
+            if sha in shas:
+                repeated.append(str(name))
+                continue
+            if clash:
+                got = [dataclasses.replace(r, file=str(name)) for r in got]
             records += got
             shas.append(sha)
         folder = _folder(Path(a.files[0]), a.out, "ap")
@@ -764,6 +775,7 @@ def ap(args: list[str]) -> int:
         return 2
 
     result = ap_job.check(records, days=a.days, inputs={"files_sha256": shas})
+    result["files_read_twice"] = repeated
     folder.mkdir(parents=True, exist_ok=True)
     table.write_csv(folder / "answers.csv", [ap_job.csv_row(x) for x in result["answers"]], ap_job.COLUMNS)
     (folder / "answers.jsonl").write_text(
@@ -774,6 +786,8 @@ def ap(args: list[str]) -> int:
         print(json.dumps(result, indent=1, sort_keys=False))
     else:
         print(ap_job.summary(result))
+        if repeated:
+            print(f"- The same bytes were given more than once and read once: {', '.join(repeated)}.")
         print(f"Answers: {folder} (answers.csv and answers.jsonl: every payment and the lines it cites)")
     return 1 if result["counts"]["bank_changed"] or result["counts"]["duplicate"] else 0
 
