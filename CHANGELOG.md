@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs review TB [--account KIND=NAME]`**: what would a reviewer ask about before close? The trial
+  balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
+  Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance
+  Equity, Historical Adjustment). Matched by default name only, never guessed; a trial balance with none of these
+  accounts is said, never read as clear. On the QuickBooks Online sample company's own trial balance export it finds
+  2,062.52 in Undeposited Funds and 9,337.50 in Opening Balance Equity.
+
 ## 0.3.17 (2026-12-06)
 
 - **close**: files that stop before the month never make it ready. A folder holding November 2026's ledger, trial

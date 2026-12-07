@@ -40,6 +40,7 @@ from quarter.nickel import journal as journal_job
 from quarter.nickel import payouts as nickel
 from quarter.nickel import payroll as payroll_job
 from quarter.nickel import recurring as recurring_job
+from quarter.nickel import review as review_job
 from quarter.nickel import schedule as schedule_job
 from quarter.nickel import spend as spend_job
 from quarter.nickel import table, webhooks
@@ -609,6 +610,61 @@ def tie_out(args: list[str]) -> int:
             f"Answers: {folder} (answers.csv and answers.jsonl: every account, its difference and the lines behind it)"
         )
     return 0 if result["ties"] else 1
+
+
+def review(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs review",
+        description="What would a reviewer ask about before close? Balances that should be empty: suspense, "
+        "undeposited funds and the opening balance account.",
+    )
+    parser.add_argument("trial_balance", help="the trial balance export to review")
+    parser.add_argument(
+        "--account",
+        action="append",
+        default=[],
+        metavar="KIND=NAME",
+        help=f"treat one more account as a kind ({', '.join(review_job.LOOK)}), when yours is renamed",
+    )
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: review next to the file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    extra: dict = {}
+    for pair in a.account:
+        kind, _, name = pair.partition("=")
+        if kind not in review_job.LOOK or not name.strip() or name.strip().startswith("-"):
+            print(
+                f"quarter: --account {pair}: give KIND=NAME, KIND one of {', '.join(review_job.LOOK)}", file=sys.stderr
+            )
+            return 2
+        extra.setdefault(kind, []).append(name.strip())
+    try:
+        items, sha = _trial_balance(Path(a.trial_balance))
+        try:
+            result = review_job.check(items, extra, inputs={"files_sha256": [sha]})
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.trial_balance), a.out, "review")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [review_job.csv_row(x) for x in result["answers"]], review_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(review_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: each account and the line it rests on)")
+    look = sum(result["counts"][k] for k in review_job.LOOK)
+    return 1 if look or not result["accounts_found"] else 0
 
 
 def close(args: list[str]) -> int:
@@ -1454,6 +1510,7 @@ def main(args: list[str]) -> int:
         "schedule": schedule,
         "payroll": payroll,
         "aging": aging,
+        "review": review,
     }
     if not args or args[0] not in jobs:
         print(
@@ -1474,7 +1531,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]\n"
             "       quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]\n"
-            "       quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]",
+            "       quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
+            "       quarter proofs review TB [--account KIND=NAME] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2
