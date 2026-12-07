@@ -27,6 +27,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from quarter import files
+from quarter.nickel import aging as aging_job
 from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
@@ -1105,6 +1106,70 @@ def schedule(args: list[str]) -> int:
     return 0 if result["counts"]["tied"] == len(result["answers"]) else 1
 
 
+def _aging_file(path: Path) -> tuple[list[dict], str]:
+    """A receivables aging summary's items and hash."""
+    items, sha = _run(path, None)
+    if not items or any((i.get("record") or {}).get("type") != "aging_line" for i in items):
+        raise Refused(
+            f"{path.name}: not a receivables aging summary Quarter Ingest reads (it needs Quarter Ingest 0.3.7 or "
+            "newer); give the A/R aging summary your books software writes"
+        )
+    return items, sha
+
+
+def aging(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs aging",
+        description="Does the receivables aging summary tie to the A/R account in the ledger, in total and by customer?",
+    )
+    parser.add_argument(
+        "books", nargs="+", help="one or more general ledger exports that Quarter Ingest reads as books"
+    )
+    parser.add_argument("--aging", required=True, help="the A/R aging summary export (QuickBooks CSV or Xero .xlsx)")
+    parser.add_argument("--account", required=True, help="the A/R control account, as the ledger names it")
+    parser.add_argument("--opening", help="the trial balance at the start, when the ledger does not begin at zero")
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: aging next to the first file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    try:
+        items: list = []
+        shas: list[str] = []
+        for name in a.books:
+            got, sha = _ledger(Path(name))
+            items += got
+            shas.append(sha)
+        aged, aging_sha = _aging_file(Path(a.aging))
+        inputs = {"files_sha256": shas, "aging_sha256": aging_sha}
+        opening = None
+        if a.opening:
+            opening, sha = _trial_balance(Path(a.opening))
+            inputs["opening_sha256"] = sha
+        try:
+            result = aging_job.check(items, aged, a.account, opening, Path(a.aging).name, inputs)
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.books[0]), a.out, "aging")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    table.write_csv(folder / "answers.csv", [aging_job.csv_row(x) for x in result["answers"]], aging_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(aging_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: each currency's total, then every customer)")
+    return 0 if all(x["kind"] in aging_job.TIED for x in result["answers"]) else 1
+
+
 def _csv_rows(path: Path, what: str) -> tuple[list[str], list[list[str]]]:
     """A CSV you keep: its header, lower case, and its rows."""
     try:
@@ -1358,6 +1423,7 @@ def main(args: list[str]) -> int:
         "1099": vendors_1099,
         "schedule": schedule,
         "payroll": payroll,
+        "aging": aging,
     }
     if not args or args[0] not in jobs:
         print(
@@ -1377,7 +1443,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs anomalies BOOKS... [--days N] [--round AMOUNT] [--rare N] [--rare-min AMOUNT] [--limit AMOUNT] [--out DIR] [--json]\n"
             "       quarter proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]\n"
             "       quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]\n"
-            "       quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]",
+            "       quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]\n"
+            "       quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2

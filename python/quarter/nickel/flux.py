@@ -88,6 +88,8 @@ def lines(items: list) -> list:
                 "file": i.get("file") or "books",
                 "line": i.get("line"),
                 "entry": str(rec.get("entry") or n),
+                # Who the line was with (Quarter Ingest 0.3.6 or later), or None.
+                "party": rec.get("party"),
             }
         )
     return out

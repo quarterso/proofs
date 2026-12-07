@@ -1,0 +1,30 @@
+Example Books Co.
+General Ledger
+January - December 2026
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Accounts Receivable (A/R),,,,,,,,
+,10/01/2026,Invoice,1040,Harbor Row Cafe,Catering October,Sales,400.00,400.00
+,10/20/2026,Payment,,Harbor Row Cafe,Paid twice,Operating Checking,-550.00,-150.00
+,11/05/2026,Invoice,1051,Brightfen Labs,November retainer,Sales,"1,200.00","1,050.00"
+,11/10/2026,Invoice,1052,Cobaltmere Media,Design work,Sales,800.00,"1,850.00"
+,11/12/2026,Invoice,1053,Orchard Lane:East Shop,Fit-out,Sales,250.00,"2,100.00"
+,11/18/2026,Invoice,1054,Pinecrest Supply,Supplies resold,Sales,300.00,"2,400.00"
+,11/25/2026,Payment,,Cobaltmere Media,Part payment,Operating Checking,-300.00,"2,100.00"
+,11/28/2026,Journal Entry,JE-120,,Reclass from suspense,Sales,300.00,"2,400.00"
+,12/03/2026,Invoice,1060,Brightfen Labs,December retainer,Sales,500.00,"2,900.00"
+Total for Accounts Receivable (A/R),,,,,,,"$2,900.00",
+Operating Checking,,,,,,,,
+,10/20/2026,Payment,,Harbor Row Cafe,Paid twice,Accounts Receivable (A/R),550.00,550.00
+,11/25/2026,Payment,,Cobaltmere Media,Part payment,Accounts Receivable (A/R),300.00,850.00
+Total for Operating Checking,,,,,,,$850.00,
+Sales,,,,,,,,
+,10/01/2026,Invoice,1040,Harbor Row Cafe,Catering October,Accounts Receivable (A/R),-400.00,-400.00
+,11/05/2026,Invoice,1051,Brightfen Labs,November retainer,Accounts Receivable (A/R),"-1,200.00","-1,600.00"
+,11/10/2026,Invoice,1052,Cobaltmere Media,Design work,Accounts Receivable (A/R),-800.00,"-2,400.00"
+,11/12/2026,Invoice,1053,Orchard Lane:East Shop,Fit-out,Accounts Receivable (A/R),-250.00,"-2,650.00"
+,11/18/2026,Invoice,1054,Pinecrest Supply,Supplies resold,Accounts Receivable (A/R),-300.00,"-2,950.00"
+,11/28/2026,Journal Entry,JE-120,,Reclass from suspense,Accounts Receivable (A/R),-300.00,"-3,250.00"
+,12/03/2026,Invoice,1060,Brightfen Labs,December retainer,Accounts Receivable (A/R),-500.00,"-3,750.00"
+Total for Sales,,,,,,,"-$3,750.00",
+TOTAL,,,,,,,0.00,

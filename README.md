@@ -51,6 +51,7 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
   row per pay run, the map a CSV of `component,account,side` and, if you want, `other_side`.
 - **A general ledger export and a schedule you keep** (a CSV with `account`, `amount` and `side` or `type`
   columns) for `proofs schedule`.
+- **A general ledger export and the A/R aging summary** (QuickBooks CSV or Xero .xlsx) for `proofs aging`.
 - **A general ledger export with a transaction type and name on each line** for `proofs 1099`, and, if you keep
   one, a CSV of the vendors with a W-9 on file.
 
@@ -71,6 +72,7 @@ python3 -I python/bin/quarter-proofs anomalies BOOKS... [--days N] [--round AMOU
 python3 -I python/bin/quarter-proofs 1099 BOOKS... --year YYYY --threshold AMOUNT [--w9 FILE] [--card-account NAME]... [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -159,6 +161,17 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   on that side. A balance on the other side (a prepaid at a credit balance, deferred revenue at a debit balance) is
   `wrong_side`, listed first, whatever the amounts. Lines dated after the day are left out and counted. An account the
   ledger does not have is `not_in_ledger`, never a zero balance. Nothing is netted or explained away.
+- **aging**: per currency `total_no_ledger`, `total_wrong_side`, `total_differs`, `total_offset` or `total_tied`,
+  then per customer `differs`, `aging_only`, `ledger_only`, `unassigned`, `unproved`, `tied`. Does the receivables
+  aging summary tie to the A/R account named by `--account`? The balance is taken on the aging's own day: every ledger
+  line dated on or before it, plus `--opening`; later lines are left out and counted, and a ledger with no line by
+  then is `total_no_ledger`, never zero. A/R is a debit account and the aging is written in positive numbers for money
+  owed, so a credit balance against an aging that is owed is `total_wrong_side`. Each customer's aging total is set
+  against the ledger lines that name it (Quarter Ingest 0.3.6 or later gives each line its `party`); a sub-customer
+  is matched as `Parent:Customer`. A customer on one side only is its own answer. Lines that name no customer, and
+  the opening balance, are `unassigned`, and while any exist no customer is called tied (`unproved`). Nothing is
+  netted: equal totals with any customer apart are `total_offset`, never a tie. Each currency is its own answer.
+  Exit 0 only when everything ties.
 - **payroll**: `differs`, `not_separable`, `not_mapped`, `not_in_ledger`, `tied_on_side`, `tied`. Does the payroll register tie to
   the ledger? The register has one row per pay run with a `pay_date`, optionally a `period_end`, and a column per
   component (gross, employee_taxes, employer_taxes, net, any others). The map says which account and side each
