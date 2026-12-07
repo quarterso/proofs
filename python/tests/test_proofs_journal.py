@@ -94,6 +94,34 @@ class Journal(unittest.TestCase):
         self.assertEqual([x["debit"] or x["credit"] for x in r["lines"]], ["11568", "12000", "432"])
 
 
+class NotInTheJournal(unittest.TestCase):
+    def test_rows_of_a_payout_the_report_lacks_and_rows_of_no_payout_are_listed(self):
+        g = proved(answer("po_A", 1000, charges=1000))
+        g["rows_without_payout"] = [
+            {"payout_id": "po_B", "currency": "USD", "rows_net_minor": 4758, "rows": 2, "lines": ["recon.csv line 5"]}
+        ]
+        g["rows_citing_no_payout"] = {"rows": 1, "lines": ["recon.csv line 9"]}
+        r = journal.build(g, {"po_A": "2026-11-06"})
+        self.assertEqual(r["counts"], {"journaled": 1, "not_journaled": 0})
+        text = journal.summary(r)
+        self.assertTrue(
+            text.startswith(
+                "1 payout(s) journaled, 0 not journaled; not in the journal either: 1 payout(s) the payouts report "
+                "does not hold, 1 row(s) that name no payout.\n"
+            )
+        )
+        self.assertIn(
+            "- po_B: not journaled: 2 row(s) of 47.58 USD name this payout, which the payouts report does not hold "
+            "(recon.csv line 5)",
+            text,
+        )
+        self.assertIn("- 1 row(s) name no payout, so no entry holds them (recon.csv line 9)", text)
+
+    def test_nothing_missed_adds_no_line(self):
+        r = journal.build(proved(answer("po_A", 1000, charges=1000)), {"po_A": "2026-11-06"})
+        self.assertEqual(journal.summary(r), "1 payout(s) journaled, 0 not journaled.")
+
+
 class Command(unittest.TestCase):
     def test_a_bad_account_key_is_refused_before_anything_is_read(self):
         err = io.StringIO()
