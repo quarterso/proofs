@@ -8,7 +8,9 @@ exported later. Every account whose balance moved between them, and by how much.
   same      at the same balance on both (an account missing from one side counts as zero there).
 
 The first file is the one you closed on and the second the later one; nothing in a trial balance says when it was
-exported, so the order is yours. Both must stand at the same day, and two copies of one file are refused. Each answer
+exported, so the order is yours. Both must stand at the same day, and two copies of one file are refused. Both
+must be run on the same basis (accrual or cash) with the same report settings: an accrual trial balance against a
+cash one moves nearly every account, and the trial balance lines Quarter Ingest reads do not carry the basis. Each answer
 cites the line on each trial balance. Amounts stay in minor units, debits positive and credits negative, as the trial
 balance gives them. Standard library only, Python 3.9 or later.
 """
@@ -21,6 +23,7 @@ from quarter.nickel import tie_out
 FORMAT = "quarter-proofs-after-close/1"
 KINDS = ("changed", "new", "gone", "same")
 MOVED = ("changed", "new", "gone")
+SAME_BASIS = "Both trial balances must be run on the same basis (accrual or cash) and with the same report settings."
 COLUMNS = (
     "kind",
     "account",
@@ -118,6 +121,8 @@ def summary(result: dict) -> str:
             f"{c['new']} new, {c['gone']} gone), {c['same']} the same."
         )
     out = [head, *result["said"]]
+    if n:
+        out.append(SAME_BASIS)
     for a in result["answers"]:
         if a["kind"] in MOVED:
             cite = "; ".join(x for x in (a["closed_line"], a["now_line"]) if x)

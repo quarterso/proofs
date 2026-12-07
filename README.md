@@ -186,7 +186,9 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   says when it was exported). Every account on either is compared: `changed` is on both at a different balance,
   `new` and `gone` are on one only at a balance other than zero (a renamed account shows as one of each), and an
   account missing from one side counts as zero there. Trial balances at different days, and two copies of one
-  file, are refused. Each answer gives both balances, the change, and the line on each trial balance.
+  file, are refused. Run both on the same basis (accrual or cash) with the same report settings: an accrual trial
+  balance against a cash one moves nearly every account. Each answer gives both balances, the change, and the line
+  on each trial balance.
 - **aging**: per currency `total_no_ledger`, `total_wrong_side`, `total_differs`, `total_offset` or `total_tied`,
   then per customer `differs`, `aging_only`, `ledger_only`, `unassigned`, `unproved`, `tied`. Does the receivables
   aging summary tie to the A/R account named by `--account`? The balance is taken on the aging's own day: every ledger

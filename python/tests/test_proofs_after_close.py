@@ -60,6 +60,7 @@ class AfterClose(unittest.TestCase):
         )
         self.assertIn("- gone: Rent or Lease was 2,000.00 USD debit when closed", text)
         self.assertIn("(closed.csv line 8)", text)
+        self.assertIn(after_close.SAME_BASIS, text.splitlines())
 
     def test_nothing_moved_is_said(self):
         later = [dict(i, file="later.csv") for i in CLOSED]
@@ -69,6 +70,7 @@ class AfterClose(unittest.TestCase):
             after_close.summary(r).splitlines()[0],
             "After close, trial balance at 2026-11-30: no account moved. All 4 stand as they were closed.",
         )
+        self.assertNotIn(after_close.SAME_BASIS, after_close.summary(r))
 
     def test_an_account_at_zero_on_one_side_and_absent_on_the_other_is_the_same(self):
         r = after_close.check(CLOSED + [tb("Ask My Accountant", 0, 10)], LATER)
