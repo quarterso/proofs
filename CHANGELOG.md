@@ -6,6 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **tie-out reports what the trial balance says about itself.** Quarter Ingest 0.3.8 reads a trial balance whose
+  debits and credits differ (a finding about the books, not a broken file) and one with no total row. tie-out now
+  says each plainly, for the closing and the opening trial balance: "The trial balance's debits exceed its credits by
+  1.00 USD." and "The trial balance: no total row; totals checked by sum." The result carries both
+  (`trial_balance`: `out_of_balance_minor`, `currency`, `notes`). Before, both were dropped unread.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance

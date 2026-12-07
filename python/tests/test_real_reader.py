@@ -204,3 +204,32 @@ class RealReaderCardDirection(unittest.TestCase):
 
     def test_the_positive_and_signed_card_files_agree(self):
         self.assertEqual(self.directions("card-positive.csv"), self.directions("card-signed.csv"))
+
+
+# A trial balance with no total row whose debits exceed its credits by 1.00, read through the real binary: tie-out
+# says both in plain words. Every name and amount is invented.
+UNEVEN_TB = 'Example Co,,\nTrial Balance,,\n"As of Nov 30, 2026",,\n\nAccount Name,Debit,Credit\nChecking,500.00,\nSales,,499.00\n'
+EVEN_LEDGER = (
+    "Date,Transaction Type,Num,Name,Account,Split,Amount\n"
+    "11/03/2026,Deposit,1,Alder Studio,Checking,Sales,500.00\n"
+    "11/03/2026,Deposit,1,Alder Studio,Sales,Checking,-500.00\n"
+)
+
+
+@unittest.skipUnless(os.environ.get("QUARTER_INGEST_BIN"), "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
+class RealReaderTrialBalanceFindings(unittest.TestCase):
+    def test_tie_out_says_the_trial_balance_is_out_of_balance_and_has_no_total_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "tb.csv").write_text(UNEVEN_TB, encoding="utf-8")
+            head, _items = files.run(folder / "tb.csv")
+            # Quarter Ingest 0.3.7 refused such a trial balance; 0.3.8 reads it with both findings.
+            if tuple(int(x) for x in head["tool_version"].split(".")[:3]) < (0, 3, 8):
+                self.skipTest(f"needs Quarter Ingest 0.3.8; the binary is {head['tool_version']}")
+            (folder / "gl.csv").write_text(EVEN_LEDGER, encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = proofs.main(["tie-out", str(folder / "gl.csv"), "--trial-balance", str(folder / "tb.csv")])
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn("- The trial balance's debits exceed its credits by 1.00 USD.", out.getvalue())
+        self.assertIn("- The trial balance: no total row; totals checked by sum.", out.getvalue())
