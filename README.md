@@ -168,7 +168,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   Accountant and Suspense; money left in Undeposited Funds (Payments to deposit); and a balance left in the account
   the software opens to start a company (Opening Balance Equity, Historical Adjustment). Accounts are matched by these
   default names only, whole or as the last part of a sub-account, never by what they hold; name a renamed one with
-  `--account KIND=NAME`. A trial balance with none of these accounts says so and is not read as clear. Each answer
+  `--suspense`, `--undeposited` or `--opening NAME` (each may repeat; matching stays exact). A trial balance with none of these accounts says so and is not read as clear. Each answer
   cites its trial balance line.
 - **aging**: per currency `total_no_ledger`, `total_wrong_side`, `total_differs`, `total_offset` or `total_tied`,
   then per customer `differs`, `aging_only`, `ledger_only`, `unassigned`, `unproved`, `tied`. Does the receivables

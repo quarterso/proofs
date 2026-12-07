@@ -619,13 +619,15 @@ def review(args: list[str]) -> int:
         "undeposited funds and the opening balance account.",
     )
     parser.add_argument("trial_balance", help="the trial balance export to review")
-    parser.add_argument(
-        "--account",
-        action="append",
-        default=[],
-        metavar="KIND=NAME",
-        help=f"treat one more account as a kind ({', '.join(review_job.LOOK)}), when yours is renamed",
-    )
+    for flag, kind in (("--suspense", "suspense"), ("--undeposited", "undeposited"), ("--opening", "opening_balance")):
+        parser.add_argument(
+            flag,
+            action="append",
+            default=[],
+            dest=kind,
+            metavar="NAME",
+            help=f"one more account to read as {kind.replace('_', ' ')}, by its exact name (may repeat)",
+        )
     parser.add_argument("--out", help="a new or empty folder for the answers (default: review next to the file)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
     try:
@@ -633,14 +635,12 @@ def review(args: list[str]) -> int:
     except SystemExit as e:
         return 2 if e.code else 0
     extra: dict = {}
-    for pair in a.account:
-        kind, _, name = pair.partition("=")
-        if kind not in review_job.LOOK or not name.strip() or name.strip().startswith("-"):
-            print(
-                f"quarter: --account {pair}: give KIND=NAME, KIND one of {', '.join(review_job.LOOK)}", file=sys.stderr
-            )
-            return 2
-        extra.setdefault(kind, []).append(name.strip())
+    for kind in review_job.LOOK:
+        for name in getattr(a, kind):
+            if not name.strip():
+                print(f"quarter: --{kind.split('_')[0]}: give an account name", file=sys.stderr)
+                return 2
+            extra.setdefault(kind, []).append(name.strip())
     try:
         items, sha = _trial_balance(Path(a.trial_balance))
         try:
@@ -1532,7 +1532,7 @@ def main(args: list[str]) -> int:
             "       quarter proofs schedule BOOKS... --schedule FILE --as-of YYYY-MM-DD [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]\n"
             "       quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
-            "       quarter proofs review TB [--account KIND=NAME] [--out DIR] [--json]",
+            "       quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2

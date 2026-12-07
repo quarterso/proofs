@@ -13,7 +13,7 @@ empty by close.
 
 An account is one of these only by its exact name, compared without case, either as a whole or as the last part of a
 sub-account (`Expenses:Uncategorized Expense`). The names are the ones QuickBooks Online and Xero give these accounts
-in a new company; if yours are renamed, name them with --account KIND=NAME. Nothing is guessed from what an account
+in a new company; if yours are renamed, name them with --suspense, --undeposited or --opening NAME (each may repeat). Nothing is guessed from what an account
 holds. A trial balance that has none of these accounts says so: it is not read as clear.
 
 Amounts stay in minor units, on the side the trial balance gives. Standard library only, Python 3.9 or later.
@@ -79,6 +79,7 @@ def check(tb_items: list, extra: dict | None = None, inputs: dict | None = None)
         "as_of": as_of,
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "accounts_found": len(answers),
+        "names": {k: list(v) for k, v in names.items()},
         "answers": answers,
         "inputs": inputs or {},
     }
@@ -104,10 +105,11 @@ def csv_row(a: dict) -> dict:
 def summary(result: dict) -> str:
     c = result["counts"]
     if not result["accounts_found"]:
+        listed = "; ".join(f"{k.replace('_', ' ')}: {', '.join(v)}" for k, v in result["names"].items())
         return (
-            f"Review of the trial balance at {result['as_of']}: none of the accounts that should be empty by close are "
-            "on it (suspense, undeposited funds, opening balance). Not read as clear: if yours are renamed, name them "
-            "with --account KIND=NAME."
+            f"Review of the trial balance at {result['as_of']}: no suspense, undeposited or opening-balance account "
+            f"found by the default names ({listed}). Not read as clear: if yours are renamed, name them with "
+            "--suspense, --undeposited or --opening."
         )
     look = sum(c[k] for k in LOOK)
     head = (

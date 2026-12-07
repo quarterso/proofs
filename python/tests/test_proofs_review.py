@@ -3,9 +3,12 @@
 
 import contextlib
 import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -62,7 +65,13 @@ class Review(unittest.TestCase):
     def test_no_such_accounts_is_said_and_never_read_as_clear(self):
         r = review.check([tb("Checking", 100, 2), tb("Sales", -100, 3)])
         self.assertEqual(r["accounts_found"], 0)
-        self.assertIn("Not read as clear", review.summary(r))
+        self.assertEqual(r["counts"]["clear"], 0)
+        self.assertEqual(r["answers"], [])
+        text = review.summary(r)
+        self.assertIn("no suspense, undeposited or opening-balance account found by the default names (", text)
+        self.assertIn("undeposited: undeposited funds, payments to deposit", text)
+        self.assertIn("opening balance: opening balance equity, historical adjustment", text)
+        self.assertIn("Not read as clear", text)
 
     def test_a_renamed_account_can_be_named(self):
         r = review.check([tb("Clearing - to sort", 700, 2)], extra={"suspense": ["Clearing - to sort"]})
@@ -76,11 +85,37 @@ class Command(unittest.TestCase):
             code = proofs.main(["review", *args])
         return code, out.getvalue(), err.getvalue()
 
-    def test_a_bad_account_flag_is_refused_before_anything_is_read(self):
-        for bad in ("clear=Checking", "suspense=", "nope=Checking", "suspense=-x"):
-            code, _, err = self.run_cli("tb.csv", "--account", bad)
-            self.assertEqual(code, 2, bad)
-            self.assertIn("give KIND=NAME", err)
+    def test_an_empty_name_is_refused_before_anything_is_read(self):
+        for flag in ("--suspense", "--undeposited", "--opening"):
+            code, _, err = self.run_cli("tb.csv", flag, " ")
+            self.assertEqual(code, 2, flag)
+            self.assertIn("give an account name", err)
+
+    def test_the_old_kind_equals_name_form_is_gone(self):
+        code, _, _ = self.run_cli("tb.csv", "--account", "suspense=X")
+        self.assertEqual(code, 2)
+
+    def test_each_flag_names_a_renamed_account_and_matching_stays_exact(self):
+        items = [tb("Clearing - to sort", 700, 2), tb("Cash in transit", 300, 3), tb("Setup equity", -50, 4)]
+        out = io.StringIO()
+        args = ["review", "tb.csv", "--suspense", "Clearing - to sort", "--undeposited", "Cash in transit"]
+        args += ["--opening", "Setup equity", "--suspense", "clearing", "--json"]
+        folder = Path(tempfile.mkdtemp()) / "out"
+        tb_read = mock.patch.object(proofs, "_trial_balance", lambda path: (items, "0" * 64))
+        to_folder = mock.patch.object(proofs, "_folder", lambda *x: folder)
+        with tb_read, to_folder, contextlib.redirect_stdout(out):
+            code = proofs.main(args)
+        self.assertEqual(code, 1)
+        r = json.loads(out.getvalue())
+        got = [(a["kind"], a["account"]) for a in r["answers"]]
+        self.assertEqual(
+            got,
+            [
+                ("suspense", "Clearing - to sort"),
+                ("undeposited", "Cash in transit"),
+                ("opening_balance", "Setup equity"),
+            ],
+        )
 
 
 if __name__ == "__main__":
