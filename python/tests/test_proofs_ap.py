@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -109,30 +110,21 @@ class Command(unittest.TestCase):
 
     def test_two_files_that_share_a_name_are_both_read(self):
         # oct/payments.ach and nov/payments.ach: before, the second file's lines were taken for the first's and dropped,
-        # with the bank change in them.
-        for month in ("oct", "nov"):
-            (self.dir / month).mkdir()
-            (self.dir / month / "payments.ach").write_text(f"{month} bytes")
+        # with the bank change in them. The readers name both files payments.ach.
+        oct_, nov = self.dir / "oct/payments.ach", self.dir / "nov/payments.ach"
         canned = {
-            "oct/payments.ach": lines(CONTRACT, pay("Northpeak", "2026-10-06", 412500, 3, file="payments.ach")),
-            "nov/payments.ach": lines(
-                CONTRACT, pay("Northpeak", "2026-11-13", 231000, 3, account="bafp_two", file="payments.ach")
+            str(oct_): (recs(pay("Northpeak", "2026-10-06", 412500, 3, file="payments.ach")), "a" * 64),
+            str(nov): (
+                recs(pay("Northpeak", "2026-11-13", 231000, 3, account="bafp_two", file="payments.ach")),
+                "b" * 64,
             ),
         }
         out = io.StringIO()
-        with StandIn(outputs=canned), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            code = proofs.main(
-                [
-                    "ap",
-                    str(self.dir / "oct/payments.ach"),
-                    str(self.dir / "nov/payments.ach"),
-                    "--out",
-                    str(self.dir / "a"),
-                ]
-            )
+        with mock.patch.object(proofs, "_read", lambda path, kind: canned[str(path)]), contextlib.redirect_stdout(out):
+            code = proofs.main(["ap", str(oct_), str(nov), "--out", str(self.dir / "a")])
         self.assertEqual(code, 1, out.getvalue())
         self.assertIn("2 payment(s), 6,435.00 USD in all: 1 to a new account", out.getvalue())
-        self.assertIn(f"{self.dir / 'nov/payments.ach'} line 3", out.getvalue())
+        self.assertIn(f"{nov} line 3", out.getvalue())
 
     def test_the_same_bytes_given_twice_are_read_once_and_said(self):
         code, out, _ = self.run_cli(self.dir / "week-1.ach", self.dir / "week-1.ach", "--out", self.dir / "ans")

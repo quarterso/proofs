@@ -12,10 +12,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from stand_in import CONTRACT, StandIn, lines
 from test_proofs_1099 import pay
 from test_proofs_recurring import item
 
@@ -37,59 +37,44 @@ class Cited(unittest.TestCase):
 
 
 class Commands(unittest.TestCase):
+    """The commands, with the reader patched per path: the readers name both files by the same base name."""
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name).resolve()
-        for month in ("oct", "nov"):
-            (self.dir / month).mkdir()
 
-    def cli(self, canned, *args):
-        for key in canned:
-            (self.dir / key).write_text(f"{key} bytes")
+    def cli(self, reader, canned, *args):
         out = io.StringIO()
-        with StandIn(outputs=canned), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        fake = lambda path, *_: canned[str(path)]
+        with mock.patch.object(proofs, reader, fake), contextlib.redirect_stdout(out):
             code = proofs.main([str(a) for a in args])
         return code, out.getvalue()
 
     def test_two_overlapping_downloads_that_share_a_name_are_merged_once(self):
         shared = item("CITY POWER", "2026-06-12", -12727, 3, file="transactions.csv")
+        oct_, nov = self.dir / "oct/transactions.csv", self.dir / "nov/transactions.csv"
         canned = {
-            "oct/transactions.csv": lines(
-                CONTRACT, item("RENT", "2026-06-01", -185000, 2, file="transactions.csv"), shared
+            str(oct_): (
+                [
+                    files.to_record(item("RENT", "2026-06-01", -185000, 2, file="transactions.csv")),
+                    files.to_record(shared),
+                ],
+                "a" * 64,
             ),
-            "nov/transactions.csv": lines(CONTRACT, {**shared, "line": 2}),
+            str(nov): ([files.to_record({**shared, "line": 2})], "b" * 64),
         }
-        code, out = self.cli(
-            canned,
-            "spend",
-            self.dir / "oct/transactions.csv",
-            self.dir / "nov/transactions.csv",
-            "--month",
-            "2026-06",
-            "--out",
-            self.dir / "s",
-        )
+        code, out = self.cli("_read", canned, "spend", oct_, nov, "--month", "2026-06", "--out", self.dir / "s")
         self.assertEqual(code, 1, out)  # no rules file, so every line is unmatched and listed
         self.assertIn("Spending in 2026-06: 1,977.27 USD out", out)
         self.assertIn("1 overlapping line(s) merged", out)
 
     def test_the_same_ledger_export_saved_in_two_folders_counts_once(self):
-        books = pay("2026-03-01", 45000, "e-1", "Alder Design")
-        export = lines(CONTRACT, *books).replace('"books.csv"', '"General Ledger.csv"')
-        canned = {f"{m}/General Ledger.csv": export for m in ("oct", "nov")}
-        code, out = self.cli(
-            canned,
-            "1099",
-            self.dir / "oct/General Ledger.csv",
-            self.dir / "nov/General Ledger.csv",
-            "--year",
-            "2026",
-            "--threshold",
-            "600",
-            "--out",
-            self.dir / "v",
-        )
+        export = [{**i, "file": "General Ledger.csv"} for i in pay("2026-03-01", 45000, "e-1", "Alder Design")]
+        oct_, nov = self.dir / "oct/General Ledger.csv", self.dir / "nov/General Ledger.csv"
+        canned = {str(oct_): (export, "a" * 64), str(nov): (export, "a" * 64)}
+        args = ("1099", oct_, nov, "--year", "2026", "--threshold", "600", "--out", self.dir / "v")
+        code, out = self.cli("_ledger", canned, *args)
         self.assertEqual(code, 0, out)
         rows = [json.loads(x) for x in (self.dir / "v/answers.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual([(r["kind"], r["paid_minor"]) for r in rows], [("under", 45000)])
