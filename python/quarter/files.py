@@ -31,6 +31,10 @@ NOT_HERE = frozenset({"books", "vendors"})
 CITED = re.compile(r"\b(?:ch|py|re|po|txn|dp|pyr)_[A-Za-z0-9]+\b")
 
 
+# The start of Quarter Ingest's refusal of a ledger that is read only with its Account List (--accounts).
+NEEDS_ACCOUNTS = "import the account list first"
+
+
 class ReadRefused(Exception):
     """The reader refused the file; the message is its own reason, with the line it names."""
 
@@ -78,13 +82,18 @@ def binary() -> str:
     return find(BINARY, "QUARTER_INGEST_BIN")
 
 
-def run(path, kind: str | None = None, date_format: str | None = None) -> tuple[dict, list[dict]]:
-    """The contract line and the raw JSON lines for one file. date_format reads a bank CSV whose dates are ambiguous."""
+def run(
+    path, kind: str | None = None, date_format: str | None = None, accounts=None
+) -> tuple[dict, list[dict]]:
+    """The contract line and the raw JSON lines for one file. date_format reads a bank CSV whose dates are ambiguous;
+    accounts is the QuickBooks Account List a general ledger in each account's own sense is read with."""
     args = [binary(), "read", "--format", "jsonl", "--schema-version"]
     if kind:
         args += ["--as", kind]
     if date_format:
         args += ["--date-format", date_format]
+    if accounts:
+        args += ["--accounts", str(accounts)]
     # "--" ends the options, so a file whose name starts with "-" is read as a file, never taken as a flag.
     done = subprocess.run(
         args + ["--", str(path)], capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False
