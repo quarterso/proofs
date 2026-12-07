@@ -834,7 +834,8 @@ def journal(args: list[str]) -> int:
     else:
         print(journal_job.summary(result))
         print(f"Entries: {folder} (journal.csv: debit and credit lines to import; answers.csv: every payout)")
-    return 1 if result["counts"]["not_journaled"] else 0
+    missed = result["rows_without_payout"] or result["rows_citing_no_payout"]["rows"]
+    return 1 if result["counts"]["not_journaled"] or missed else 0
 
 
 def flux(args: list[str]) -> int:

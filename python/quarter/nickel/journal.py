@@ -12,6 +12,8 @@ its itemized rows to its own account, so the entry balances by construction:
   other        a debit or a credit, by its sign (balance adjustments)
 
 A payout that is `off` or `not_proved` gets no entry: it is listed with gross to net's reason, never forced to balance.
+Rows that name a payout the payouts report does not hold, and rows that name no payout at all, get no entry either:
+both are listed with their lines and make the command ask for a look, since money in the report is not in the journal.
 Account names default to plain ones and are yours to rename (`--account fees="Merchant fees"`). Amounts are written in
 major units with the currency's own exponent, debit and credit apart, ready to import; each entry names the payout and
 the report lines it rests on. Standard library only, Python 3.9 or later.
@@ -106,14 +108,46 @@ def build(gtn_result: dict, payout_days: dict, accounts: dict | None = None) -> 
         )
     answers.sort(key=lambda x: (x["status"] != "not_journaled", x["date"], str(x["payout_id"])))
     counts = {k: sum(1 for x in answers if x["status"] == k) for k in ("journaled", "not_journaled")}
-    return {"format": FORMAT, "accounts": names, "counts": counts, "answers": answers, "lines": lines}
+    return {
+        "format": FORMAT,
+        "accounts": names,
+        "counts": counts,
+        "answers": answers,
+        "lines": lines,
+        # Money in the report that no entry holds: rows of a payout the payouts report lacks, and rows of no payout.
+        "rows_without_payout": gtn_result.get("rows_without_payout", []),
+        "rows_citing_no_payout": gtn_result.get("rows_citing_no_payout", {"rows": 0, "lines": []}),
+    }
 
 
 def summary(result: dict) -> str:
     c = result["counts"]
     head = f"{c['journaled']} payout(s) journaled, {c['not_journaled']} not journaled."
+    missing = len(result.get("rows_without_payout", []))
+    loose = result.get("rows_citing_no_payout", {"rows": 0, "lines": []})
+    if missing or loose["rows"]:
+        head = (
+            head[:-1]
+            + "; not in the journal either: "
+            + ", ".join(
+                x
+                for x in (
+                    f"{missing} payout(s) the payouts report does not hold" if missing else "",
+                    f"{loose['rows']} row(s) that name no payout" if loose["rows"] else "",
+                )
+                if x
+            )
+            + "."
+        )
     out = [head]
     for a in result["answers"]:
         if a["status"] == "not_journaled":
             out.append(f"- {a['payout_id']}: not journaled: {a['why']}")
+    for w in result.get("rows_without_payout", []):
+        out.append(
+            f"- {w['payout_id']}: not journaled: {w['rows']} row(s) of {money.fmt(w['rows_net_minor'], w['currency'])} "
+            f"name this payout, which the payouts report does not hold ({', '.join(w['lines'])})"
+        )
+    if loose["rows"]:
+        out.append(f"- {loose['rows']} row(s) name no payout, so no entry holds them ({', '.join(loose['lines'])})")
     return "\n".join(out)
