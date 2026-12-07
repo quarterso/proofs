@@ -12,6 +12,15 @@ while the version is below 1.0.0 a minor version may change the public interface
   last day (one dated November 10 is not November's closing balance), and books-bank and feed need a bank line dated in the month; otherwise each is not run, with the reason, and the
   month is not ready. A statement that ends partway through the month is the statement-coverage work queued for
   Quarter Ingest 0.3.8.
+- **flux**: a month whose lines cancel out is no longer called empty. An account with +8,000.00 and -8,000.00 in
+  November read "stopped: nothing in 2026-11" beside its own two November lines; it now reads "0.00 USD net in 2026-11
+  (2 line(s) that cancel out)". The kind is unchanged: the net activity did stop.
+- **recurring**: a price rise is the whole rise. A charge that went 10.00, 12.00, 15.00 was told as "rose from 12.00
+  to 15.00" with a change of 3.00, and the first 2.00 was not shown. Now `old_amount_minor` is the first amount,
+  `change_minor` the whole rise, and the why names every step.
+- **recurring**: refunds for a recurring payee are totalled and each is named. Refunds of 20.00 and 300.00 were told as
+  "20.00 back on" the day of the 300.00 one. Now `amount_minor` is the total (320.00) and the why lists each amount
+  and day.
 - **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
   its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
   check with a blank Name vanished from the answers and the summary.

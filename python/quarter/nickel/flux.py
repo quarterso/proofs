@@ -168,7 +168,7 @@ def check(
                 "count": len(now_lines),
                 "prior_count": len(before_lines),
                 "lines": [x["where"] for x in cited[:CITED]] if kind in LOOK else [],
-                "why": _why(kind, account, cur, month, against, now, before, change_pct, cited),
+                "why": _why(kind, account, cur, month, against, now, before, change_pct, cited, g),
             }
         )
     answers.sort(key=lambda a: (KINDS.index(a["kind"]), -abs(a["change_minor"]), str(a["account"]), a["currency"]))
@@ -228,12 +228,18 @@ def mover_row(m: dict) -> dict:
     return row
 
 
-def _why(kind, account, cur, month, against, now, before, change_pct, cited) -> str:
+def _why(kind, account, cur, month, against, now, before, change_pct, cited, g=None) -> str:
     f = money.fmt
+
+    def none(m: str) -> str:
+        # A month whose lines cancel out is not a month with nothing in it: say how many lines net to zero.
+        n = len((g or {}).get(m, []))
+        return f"{f(0, cur)} net in {m} ({n} line(s) that cancel out)" if n else f"nothing in {m}"
+
     if kind == "new":
-        head = f"{account}: {f(now, cur)} in {month}, nothing in {against}"
+        head = f"{account}: {f(now, cur)} in {month}, {none(against)}"
     elif kind == "stopped":
-        head = f"{account}: nothing in {month}, {f(before, cur)} in {against}"
+        head = f"{account}: {none(month)}, {f(before, cur)} in {against}"
     elif kind == "flipped":
         head = (
             f"{account}: {f(now, cur, sign=True)} in {month} against {f(before, cur, sign=True)} in {against}, "
