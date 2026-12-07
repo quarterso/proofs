@@ -6,6 +6,13 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **close**: files that stop before the month never make it ready. A folder holding November 2026's ledger, trial
+  balance and bank statement was "Ready to close" for March 2027 (and December, and September), exit 0, because no
+  blocking check asked whether its files reach the month. Now tie-out needs a closing trial balance dated in the month,
+  and books-bank and feed need a bank line dated in the month; otherwise each is not run, with the reason, and the
+  month is not ready. A statement that ends partway through the month is the statement-coverage work queued for
+  Quarter Ingest 0.3.8.
+
 - **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
   its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
   check with a blank Name vanished from the answers and the summary.
