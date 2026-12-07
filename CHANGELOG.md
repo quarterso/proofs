@@ -6,6 +6,25 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **recurring**: a price rise is the whole rise. A charge that went 10.00, 12.00, 15.00 was told as "rose from 12.00
+  to 15.00" with a change of 3.00, and the first 2.00 was not shown. Now `old_amount_minor` is the first amount,
+  `change_minor` the whole rise, and the why names every step.
+- **recurring**: refunds for a recurring payee are totalled and each is named. Refunds of 20.00 and 300.00 were told as
+  "20.00 back on" the day of the 300.00 one. Now `amount_minor` is the total (320.00) and the why lists each amount
+  and day.
+- **1099**: a payment that names no one is no longer dropped. Each one in the year (or with no date) is listed with
+  its row and amount under `unnamed_payments`, the summary names them, and the command exits 1. Before, a 5,000.00
+  check with a blank Name vanished from the answers and the summary.
+- **1099**: a vendor under the threshold on its dated payments, whose payments with no date could bring it over, is
+  the new kind `undated`, never `under`; every answer now carries `undated_payments`, `undated_minor` and
+  `undated_lines`.
+- **1099**: a vendor paid in more than one currency is the new kind `mixed_currency`, never `under`: the threshold is
+  in US dollars and nothing is converted, so 400.00 USD and 300.00 CAD is not proved under. Each currency's total is
+  shown; a US dollar total at or over the threshold on its own stays `over`.
+- **journal**: money in the reconciliation report that no entry holds is no longer left out of the answer. Rows that
+  name a payout the payouts report does not hold, and rows that name no payout, are listed with their lines, named in
+  the summary's first line, and make the command exit 1. Before, gross to net listed them and journal said nothing:
+  on the shipped fixtures po_GTN5NoPayout (67.67) never appeared in the journal's output.
 - **Files that share a name are two files**: every command that reads several files now cites them by the path given
   when two share a base name (oct/transactions.csv and nov/transactions.csv, or the same General Ledger.csv saved in
   two folders). The readers name a file by its base name, and the overlap merges told files apart by it. Before:
