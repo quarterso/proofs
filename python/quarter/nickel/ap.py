@@ -9,7 +9,8 @@
   paid          every other payment, one answer each, so the totals add up.
 
 Payments are the bill payments in the files (NACHA credits that Quarter Ingest types bill_payment). A vendor is the
-payment's counterparty id, else its name. The same file and line read twice count once. Nothing is guessed: a payment
+payment's counterparty id, else its name. The same file and line read twice count once; two different files that
+share a name are told apart by the path given (the command line does this), never merged. Nothing is guessed: a payment
 with no account fingerprint is never called a change. Amounts stay in minor units. Standard library only, Python 3.9
 or later.
 """
