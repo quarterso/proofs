@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.16 (2026-12-06)
+
 - **`quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB]`**: does the receivables aging summary
   tie to the A/R control account? The aging's total against the account's ledger balance on the aging's own day,
   per currency, then each customer against the ledger lines that name it. Lines after the day are left out and
