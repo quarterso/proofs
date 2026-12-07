@@ -40,6 +40,13 @@ is planned. A customer the ledger names at a zero balance on the aging's day, an
 and named in cleared_names, not an answer. Nothing is netted: one customer's credit is never set
 against another's balance, and a customer who differs is reported even when the totals are equal. Each currency is
 its own answer. Amounts stay in integer minor units. Standard library only, Python 3.9 or later.
+
+The same check reads a payables aging summary (Quarter Ingest 0.3.8 or later, type payable_aging_line) against the
+A/P control account, with the words and the side changed: one answer per vendor, and A/P is a credit account. The
+aging is written in positive numbers for money owed to a vendor, so 1,200.00 owed is a 1,200.00 credit balance. A
+vendor's debit balance (a credit the vendor owes back) is negative in the aging and a debit in the ledger, and stays
+on its own row: it is never set against another vendor's balance. Answers name `vendor` where receivables name
+`customer`, and the format is quarter-proofs-ap-aging/1.
 """
 
 from __future__ import annotations
@@ -52,6 +59,27 @@ TOTAL_KINDS = ("total_no_ledger", "total_wrong_side", "total_differs", "total_of
 CUSTOMER_KINDS = ("differs", "aging_only", "ledger_only", "unassigned", "unproved", "tied")
 KINDS = TOTAL_KINDS + CUSTOMER_KINDS
 TIED = ("total_tied", "tied")
+# The two books an aging is read against. sign turns a ledger balance (debits positive) into the aging's own sense.
+RECEIVABLES = {
+    "record": "aging_line",
+    "who": "customer",
+    "sign": 1,
+    "format": FORMAT,
+    "control": "A/R",
+    "is": "A/R is a debit account",
+    "name": "receivables aging summary",
+    "needs": "0.3.7",
+}
+PAYABLES = {
+    "record": "payable_aging_line",
+    "who": "vendor",
+    "sign": -1,
+    "format": "quarter-proofs-ap-aging/1",
+    "control": "A/P",
+    "is": "A/P is a credit account",
+    "name": "payables aging summary",
+    "needs": "0.3.8",
+}
 COLUMNS = (
     "kind",
     "customer",
@@ -81,14 +109,15 @@ def _side(minor: int) -> str:
     return "debit" if minor > 0 else "credit" if minor < 0 else "zero"
 
 
-def _aging(aging_items: list, aging_name: str) -> tuple[str, list]:
-    """The aging's day and its customer rows. Raises ValueError for anything that is not one aging on one day."""
+def _aging(aging_items: list, aging_name: str, book: dict = RECEIVABLES) -> tuple[str, list]:
+    """The aging's day and its customer (or vendor) rows. Raises ValueError for anything that is not one aging on one
+    day."""
     rows = []
     days = set()
     for i in aging_items:
         rec = i.get("record") or {}
-        if rec.get("type") != "aging_line":
-            raise ValueError(f"{aging_name}: not a receivables aging summary (it needs Quarter Ingest 0.3.7 or newer)")
+        if rec.get("type") != book["record"]:
+            raise ValueError(f"{aging_name}: not a {book['name']} (it needs Quarter Ingest {book['needs']} or newer)")
         total = rec.get("total_minor")
         # A blank is not zero: a row with no total is refused, never read as owing nothing.
         if type(total) is not int:
@@ -98,7 +127,7 @@ def _aging(aging_items: list, aging_name: str) -> tuple[str, list]:
         if not rec.get("currency"):
             raise ValueError(f"{aging_name} line {i.get('line')}: the row has no currency")
         days.add(str(rec["as_of"])[:10])
-        parent, customer = rec.get("parent"), str(rec.get("customer") or "")
+        parent, customer = rec.get("parent"), str(rec.get(book["who"]) or "")
         name = f"{parent}:{customer}" if parent else customer
         rows.append(
             {
@@ -109,7 +138,7 @@ def _aging(aging_items: list, aging_name: str) -> tuple[str, list]:
             }
         )
     if not rows:
-        raise ValueError(f"{aging_name}: the aging lists no customer")
+        raise ValueError(f"{aging_name}: the aging lists no {book['who']}")
     if len(days) != 1:
         raise ValueError(f"{aging_name}: the aging stands at more than one day ({', '.join(sorted(days))})")
     return days.pop(), rows
@@ -126,11 +155,12 @@ def check(
     opening_items: list | None = None,
     aging_name: str = "aging.csv",
     inputs: dict | None = None,
+    book: dict = RECEIVABLES,
 ) -> dict:
     """Every currency's total and every customer, answered once. Raises ValueError when the aging is not one aging on
     one day, the books hold no ledger lines, the account is not in the books, a line on the account has no date, or
     the opening trial balance is not before the aging's day."""
-    as_of, rows = _aging(aging_items, aging_name)
+    as_of, rows = _aging(aging_items, aging_name, book)
     opening, opened = tie_out.balances(opening_items) if opening_items else ({}, None)
     if opened is not None and opened >= as_of:
         raise ValueError(f"the opening trial balance ({opened}) is not before the aging's day {as_of}")
@@ -145,7 +175,8 @@ def check(
         name = same[0]
     else:
         raise ValueError(
-            f"the books have no account named {account}; give the A/R control account as the ledger names it. A "
+            f"the books have no account named {account}; give the {book['control']} control account as the ledger names "
+            "it. A "
             "missing account is not a zero balance."
         )
     own = [ln for ln in every if ln["account"] == name]
@@ -163,7 +194,7 @@ def check(
     cleared: set = set()
     currencies = sorted({r["currency"] for r in rows} | {ln["currency"] for ln in counted} | set(start))
     for cur in currencies:
-        got, paid = _currency(cur, as_of, name, rows, counted, later, start, f)
+        got, paid = _currency(cur, as_of, name, rows, counted, later, start, f, book)
         answers += got
         cleared |= paid
     order = {k: n for n, k in enumerate(KINDS)}
@@ -176,21 +207,26 @@ def check(
             a["currency"],
         )
     )
+    if book["who"] != "customer":
+        answers = [{(book["who"] if k == "customer" else k): v for k, v in a.items()} for a in answers]
     return {
-        "format": FORMAT,
+        "format": book["format"],
+        "book": book["who"],
         "as_of": as_of,
         "account": name,
         "opening": opened,
         "counts": {k: sum(a["kind"] == k for a in answers) for k in KINDS},
         "later_lines": len(later),
-        "cleared_customers": len(cleared),
+        f"cleared_{book['who']}s": len(cleared),
         "cleared_names": sorted(cleared),
         "answers": answers,
         "inputs": inputs or {},
     }
 
 
-def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, later: list, start: dict, f) -> tuple:
+def _currency(
+    cur: str, as_of: str, account: str, rows: list, counted: list, later: list, start: dict, f, book: dict = RECEIVABLES
+) -> tuple:
     """One currency's answers (its customers, its unassigned lines and its total), and the customers the ledger names
     at a zero balance on the day that the aging rightly leaves out. `counted` holds only lines on or before the day."""
     aging = [r for r in rows if r["currency"] == cur]
@@ -210,6 +246,7 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
             by_ledger.setdefault(str(party), []).append(ln)
     opening = start.get(cur)
     unassigned = bool(loose) or bool(opening)
+    sign, who = book["sign"], book["who"]
     base = {"currency": cur, "as_of": as_of, "later_lines": 0, "later_minor": 0}
     out = []
     cleared: set = set()
@@ -235,34 +272,36 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
                 # Invoiced and paid in full: nothing owed, and rightly not in the aging. Counted, not an answer.
                 cleared.add(key)
                 continue
-            a["kind"], a["difference_minor"] = "ledger_only", held
+            a["kind"], a["difference_minor"] = "ledger_only", held * sign
             a["why"] = (
-                f"The ledger's {len(theirs)} line(s) naming this customer leave {f(held, cur)} at {as_of}; the aging "
-                "does not list the customer."
+                f"The ledger's {len(theirs)} line(s) naming this {who} leave {f(held * sign, cur)} at {as_of}; the "
+                f"aging does not list the {who}."
             )
         elif not theirs:
             a["kind"], a["difference_minor"] = "aging_only", -owed
-            a["why"] = f"The aging lists {f(owed, cur)}; no ledger line on {account} names this customer."
+            a["why"] = f"The aging lists {f(owed, cur)}; no ledger line on {account} names this {who}."
         else:
-            diff = held - owed
+            diff = held * sign - owed
             a["difference_minor"] = diff
-            a["why"] = f"The aging lists {f(owed, cur)}; the ledger's {len(theirs)} line(s) leave {f(held, cur)}."
+            a["why"] = (
+                f"The aging lists {f(owed, cur)}; the ledger's {len(theirs)} line(s) leave {f(held * sign, cur)}."
+            )
             if diff:
                 a["kind"] = "differs"
                 a["why"] += f" The ledger is {f(abs(diff), cur)} {'over' if diff > 0 else 'under'} the aging."
             elif unassigned:
                 a["kind"] = "unproved"
-                a["why"] += " Equal, but ledger lines that name no customer could be this customer's, so not proved."
+                a["why"] += f" Equal, but ledger lines that name no {who} could be this {who}'s, so not proved."
             else:
                 a["kind"] = "tied"
         out.append(a)
     if unassigned:
         loose_minor = sum(ln["minor"] for ln in loose)
         held = loose_minor + (opening or 0)
-        why = f"{len(loose)} ledger line(s) on {account} name no customer, {f(loose_minor, cur, sign=True)} in all."
+        why = f"{len(loose)} ledger line(s) on {account} name no {who}, {f(loose_minor, cur, sign=True)} in all."
         if opening:
-            why += f" The opening balance of {f(opening, cur, sign=True)} names no customer either."
-        why += " Until each is given its customer, no customer ties."
+            why += f" The opening balance of {f(opening, cur, sign=True)} names no {who} either."
+        why += f" Until each is given its {who}, no {who} ties."
         out.append(
             {
                 **base,
@@ -271,7 +310,7 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
                 "aging_minor": None,
                 "ledger_minor": held,
                 "ledger_side": _side(held),
-                "difference_minor": held,
+                "difference_minor": held * sign,
                 "over_minor": None,
                 "under_minor": None,
                 "aging_rows": [],
@@ -280,11 +319,11 @@ def _currency(cur: str, as_of: str, account: str, rows: list, counted: list, lat
                 "why": why,
             }
         )
-    out.append(_total(cur, as_of, account, aging, lines, after, opening, out, f))
+    out.append(_total(cur, as_of, account, aging, lines, after, opening, out, f, book))
     return out, cleared
 
 
-def _total(cur, as_of, account, aging, lines, after, opening, customers, f) -> dict:
+def _total(cur, as_of, account, aging, lines, after, opening, customers, f, book: dict = RECEIVABLES) -> dict:
     owed = sum(r["minor"] for r in aging) if aging else None
     later_minor = sum(ln["minor"] for ln in after)
     # What moves each way under the total: the ledger over the aging, and under it, over every answer below.
@@ -327,16 +366,14 @@ def _total(cur, as_of, account, aging, lines, after, opening, customers, f) -> d
     a.update(ledger_minor=held, ledger_side=side)
     if owed is None:
         a.update(kind="total_differs", difference_minor=held)
-        a["why"] = f"The aging lists no customer in {cur}; the ledger balance at {as_of} is {shown}." + later
+        a["why"] = f"The aging lists no {book['who']} in {cur}; the ledger balance at {as_of} is {shown}." + later
         return a
-    diff = held - owed
+    diff = held * book["sign"] - owed
     a["difference_minor"] = diff
     why = f"The aging totals {f(owed, cur)} owed; the ledger balance of {account} at {as_of} is {shown}."
-    if owed and held and (owed > 0) != (held > 0):
+    if owed and held and (owed > 0) != (held * book["sign"] > 0):
         a["kind"] = "total_wrong_side"
-        why += (
-            " A/R is a debit account and the aging is written in positive numbers, so the balance is on the wrong side."
-        )
+        why += f" {book['is']} and the aging is written in positive numbers, so the balance is on the wrong side."
     elif diff:
         a["kind"] = "total_differs"
         why += f" The ledger is {f(abs(diff), cur)} {'over' if diff > 0 else 'under'} the aging."
@@ -355,12 +392,25 @@ def _total(cur, as_of, account, aging, lines, after, opening, customers, f) -> d
     return a
 
 
+def columns(result: dict) -> tuple:
+    """The answer table's columns: receivables name the customer, payables the vendor."""
+    who = result.get("book", "customer")
+    return tuple(who if k == "customer" else k for k in COLUMNS)
+
+
 def csv_row(a: dict) -> dict:
-    return {k: " ".join(a[k]) if isinstance(a[k], list) else a[k] for k in COLUMNS}
+    who = "vendor" if "vendor" in a else "customer"
+    row = {}
+    for k in COLUMNS:
+        name = who if k == "customer" else k
+        row[name] = " ".join(a[name]) if isinstance(a[name], list) else a[name]
+    return row
 
 
 def summary(result: dict) -> str:
     c = result["counts"]
+    who = result.get("book", "customer")
+    cleared = result[f"cleared_{who}s"]
     totals = [a for a in result["answers"] if a["kind"] in TOTAL_KINDS]
     said = {
         "total_no_ledger": "no ledger balance",
@@ -372,19 +422,19 @@ def summary(result: dict) -> str:
     head = (
         f"Aging against {result['account']} at {result['as_of']}: "
         + ", ".join(f"{a['currency']} total {said[a['kind']]}" for a in totals)
-        + f". Customers: {c['tied']} tie, {c['unproved']} equal but not proved, {c['differs']} differ, "
+        + f". {who.capitalize()}s: {c['tied']} tie, {c['unproved']} equal but not proved, {c['differs']} differ, "
         f"{c['aging_only']} only in the aging, {c['ledger_only']} only in the ledger."
     )
     out = [head]
     for a in result["answers"]:
-        who = a["customer"] if a["customer"] is not None else a["currency"]
+        named = a[who] if a[who] is not None else a["currency"]
         if a["kind"] == "total_offset":
             out.append(f"Does not tie: {a['currency']} total equal only by offsetting differences: {a['why']}")
         else:
-            out.append(f"- {a['kind'].replace('_', ' ')}: {who}: {a['why']}")
-    if result["cleared_customers"]:
+            out.append(f"- {a['kind'].replace('_', ' ')}: {named}: {a['why']}")
+    if cleared:
         out.append(
-            f"- {result['cleared_customers']} customer(s) the ledger names are at a zero balance on the day and not in "
+            f"- {cleared} {who}(s) the ledger names are at a zero balance on the day and not in "
             f"the aging, as expected: {', '.join(result['cleared_names'])}."
         )
     if result["opening"] is None:

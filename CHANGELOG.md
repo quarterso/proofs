@@ -6,6 +6,14 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **`quarter proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB]`**: does the payables aging summary
+  tie to the A/P control account, in total and by vendor? It mirrors `aging` with the side changed. A/P is a credit
+  account, and the aging writes money owed to a vendor as a positive amount, so 1,200.00 owed ties only to a 1,200.00
+  credit balance. A vendor's debit balance stays on its own row: an aging that nets it into another vendor gives
+  `differs` beside `ledger_only` and a `total_offset`, never a tie. Answers name `vendor`, the table's column is
+  `vendor`, and the format is `quarter-proofs-ap-aging/1`. It reads the QuickBooks Online A/P Aging Summary and the
+  Xero Aged Payables that Quarter Ingest 0.3.8 reads as `payable_aging_line`. A receivables aging given to it is
+  refused, and the other way round.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance
