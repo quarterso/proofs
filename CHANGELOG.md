@@ -6,6 +6,11 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **tie-out reports what the trial balance says about itself.** Quarter Ingest 0.3.8 reads a trial balance whose
+  debits and credits differ (a finding about the books, not a broken file) and one with no total row. tie-out now
+  says each plainly, for the closing and the opening trial balance: "The trial balance's debits exceed its credits by
+  1.00 USD." and "The trial balance: no total row; totals checked by sum." The result carries both
+  (`trial_balance`: `out_of_balance_minor`, `currency`, `notes`). Before, both were dropped unread.
 - **`quarter proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB]`**: does the payables aging summary
   tie to the A/P control account, in total and by vendor? It mirrors `aging` with the side changed. A/P is a credit
   account, and the aging writes money owed to a vendor as a positive amount, so 1,200.00 owed ties only to a 1,200.00

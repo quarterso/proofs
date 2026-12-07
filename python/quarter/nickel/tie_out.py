@@ -25,7 +25,10 @@ lines, and an account without one is `periods_differ`. The trial balance's year 
 day, so a ledger that opens on any later day is never read as covering the whole year. The difference is ledger minus trial balance, debits
 positive. Two accounts whose unexplained amounts are equal and opposite are named to each other, as one missing or
 misposted entry between them would show; that is a pointer, not an explanation, and both stay `differs`. Each
-answer cites the trial balance row and the ledger rows it rests on. Amounts stay in minor units. Standard library
+answer cites the trial balance row and the ledger rows it rests on. What the trial balance says about itself is
+reported plainly beside the answers: its debits less its credits when they differ (`out_of_balance_minor`, a finding
+about the books, not a broken file) and any note on how it was read, such as "no total row; totals checked by sum".
+Amounts stay in minor units. Standard library
 only, Python 3.9 or later.
 """
 
@@ -75,6 +78,32 @@ def balances(items: list) -> tuple:
     if len(days) != 1:
         raise ValueError("the trial balance stands at more than one day")
     return out, days.pop()
+
+
+def findings(items: list) -> dict:
+    """What the trial balance says about itself, as Quarter Ingest 0.3.8 reads it onto every line: its debits less its
+    credits (`out_of_balance_minor`, 0 when they agree) and any note on how it was read ("no total row; totals
+    checked by sum"). Nothing here is guessed: a trial balance whose lines carry neither says nothing."""
+    out, notes, cur = 0, [], "USD"
+    for i in items:
+        rec = i.get("record") or {}
+        if rec.get("type") != "trial_balance_line":
+            continue
+        cur = (rec.get("currency") or "USD").upper()
+        out = int(rec.get("out_of_balance_minor") or 0) or out
+        notes += [n for n in rec.get("notes") or [] if n not in notes]
+    return {"out_of_balance_minor": out, "currency": cur, "notes": notes}
+
+
+def _said(name: str, found: dict) -> list:
+    """The trial balance's own findings, in plain words."""
+    out = []
+    gap = found["out_of_balance_minor"]
+    if gap:
+        more, less = ("debits", "credits") if gap > 0 else ("credits", "debits")
+        out.append(f"The {name}'s {more} exceed its {less} by {money.fmt(abs(gap), found['currency'])}.")
+    out += [f"The {name}: {n}." for n in found["notes"]]
+    return out
 
 
 def ledger_openings(items: list) -> tuple:
@@ -216,6 +245,8 @@ def check(
         "format": FORMAT,
         "as_of": as_of,
         "opening": opened,
+        "trial_balance": findings(closing_items),
+        "opening_trial_balance": findings(opening_items) if opening_items else None,
         "opening_from": source,
         "ties": all(a["kind"] == "tied" for a in answers),
         "counts": {kind: sum(1 for a in answers if a["kind"] == kind) for kind in KINDS},
@@ -285,9 +316,12 @@ def summary(result: dict) -> str:
         head += f" Opening balances are the ledger's own, at {result['opening']}."
     if result["ties"]:
         head += " The ledger ties to the trial balance."
+    told = _said("trial balance", result["trial_balance"])
+    if result.get("opening_trial_balance"):
+        told += _said("opening trial balance", result["opening_trial_balance"])
     if result["lines_before_opening"]:
         head += f" {result['lines_before_opening']} ledger line(s) on or before the opening day were left out."
-    lines = [head]
+    lines = [head] + [f"- {t}" for t in told]
     for a in result["answers"]:
         if a["kind"] != "tied":
             cited = [a["trial_balance_line"]] if a["trial_balance_line"] else []
