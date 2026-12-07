@@ -6,6 +6,12 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **after-close: did a closed month change after you closed it?** `quarter proofs after-close CLOSED_TB LATER_TB`
+  compares the trial balance you closed on with one exported later at the same day, account by account: `changed`,
+  `new`, `gone` or `same`, with both balances, the change and the line on each trial balance. Exit 1 when any account
+  moved, 0 when none did, 2 when refused (different days, the same file twice, not a trial balance). An example
+  with planted changes is in `examples/after-close`.
+
 ## 0.3.18 (2026-12-07)
 
 **On real exports.** Every check that reads a ledger, a trial balance or an aging was run on the real exports of two

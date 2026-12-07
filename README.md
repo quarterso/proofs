@@ -52,6 +52,8 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
 - **A general ledger export and a schedule you keep** (a CSV with `account`, `amount` and `side` or `type`
   columns) for `proofs schedule`.
 - **A general ledger export and the A/R aging summary** (QuickBooks CSV or Xero .xlsx) for `proofs aging`.
+- **Two trial balances at the same day**, the one you closed the month on and one exported later, for
+  `proofs after-close`.
 - **A general ledger export with a transaction type and name on each line** for `proofs 1099`, and, if you keep
   one, a CSV of the vendors with a W-9 on file.
 
@@ -74,6 +76,8 @@ python3 -I python/bin/quarter-proofs schedule BOOKS... --schedule FILE --as-of Y
 python3 -I python/bin/quarter-proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs after-close CLOSED_TB LATER_TB [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -177,6 +181,12 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   default names only, whole or as the last part of a sub-account, never by what they hold; name a renamed one with
   `--suspense`, `--undeposited` or `--opening NAME` (each may repeat; matching stays exact). A trial balance with none of these accounts says so and is not read as clear. Each answer
   cites its trial balance line.
+- **after-close**: `changed`, `new`, `gone`, `same`. Did a closed month change after you closed it? Give it the
+  trial balance you closed on and one exported later at the same day, in that order (nothing in a trial balance
+  says when it was exported). Every account on either is compared: `changed` is on both at a different balance,
+  `new` and `gone` are on one only at a balance other than zero (a renamed account shows as one of each), and an
+  account missing from one side counts as zero there. Trial balances at different days, and two copies of one
+  file, are refused. Each answer gives both balances, the change, and the line on each trial balance.
 - **aging**: per currency `total_no_ledger`, `total_wrong_side`, `total_differs`, `total_offset` or `total_tied`,
   then per customer `differs`, `aging_only`, `ledger_only`, `unassigned`, `unproved`, `tied`. Does the receivables
   aging summary tie to the A/R account named by `--account`? The balance is taken on the aging's own day: every ledger

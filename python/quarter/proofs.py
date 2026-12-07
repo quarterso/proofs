@@ -29,6 +29,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from quarter import files
+from quarter.nickel import after_close as after_close_job
 from quarter.nickel import aging as aging_job
 from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
@@ -724,6 +725,52 @@ def review(args: list[str]) -> int:
         print(f"Answers: {folder} (answers.csv and answers.jsonl: each account and the line it rests on)")
     look = sum(result["counts"][k] for k in review_job.LOOK)
     return 1 if look or not result["accounts_found"] else 0
+
+
+def after_close(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs after-close",
+        description="Did a closed month change after you closed it? Two trial balances at the same day, the one you "
+        "closed on and one exported later: every account that moved, and by how much.",
+    )
+    parser.add_argument("closed", help="the trial balance you closed on")
+    parser.add_argument("now", help="a trial balance at the same day, exported later")
+    parser.add_argument("--out", help="a new or empty folder for the answers (default: after-close next to the file)")
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    try:
+        closed, closed_sha = _trial_balance(Path(a.closed))
+        now, now_sha = _trial_balance(Path(a.now))
+        if closed_sha == now_sha:
+            raise Refused(
+                "the two files are the same export (the same SHA-256); give the trial balance you closed on and one "
+                "exported later at the same day"
+            )
+        try:
+            result = after_close_job.check(closed, now, inputs={"files_sha256": [closed_sha, now_sha]})
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        folder = _folder(Path(a.now), a.out, "after-close")
+    except Refused as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = [after_close_job.csv_row(x) for x in result["answers"]]
+    table.write_csv(folder / "answers.csv", rows, after_close_job.COLUMNS)
+    (folder / "answers.jsonl").write_text(
+        "".join(json.dumps(x, sort_keys=True, separators=(",", ":")) + "\n" for x in result["answers"]),
+        encoding="utf-8",
+    )
+    if a.json:
+        print(json.dumps(result, indent=1, sort_keys=False))
+    else:
+        print(after_close_job.summary(result))
+        print(f"Answers: {folder} (answers.csv and answers.jsonl: every account, both balances and both lines)")
+    return 1 if any(result["counts"][k] for k in after_close_job.MOVED) else 0
 
 
 def close(args: list[str]) -> int:
@@ -1593,6 +1640,7 @@ def main(args: list[str]) -> int:
         "aging": aging,
         "ap-aging": ap_aging,
         "review": review,
+        "after-close": after_close,
     }
     if not args or args[0] not in jobs:
         print(
@@ -1615,7 +1663,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs payroll BOOKS... --register FILE --map FILE --from DAY --to DAY [--by pay_date|period_end] [--out DIR] [--json]\n"
             "       quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
-            "       quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]",
+            "       quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]\n"
+            "       quarter proofs after-close CLOSED_TB LATER_TB [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2
