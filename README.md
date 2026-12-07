@@ -111,7 +111,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   kept apart. A `duplicate` is two books lines of one amount within `--days` business days where the bank shows the
   amount fewer times, the usual mark of a feed reconnected. Every other unmatched line is listed as `books_only` or
   `bank_only`, so nothing is netted or dropped. Exit 1 when there is any answer.
-- **tie-out**: `tied`, `explained`, `differs`. Does the ledger tie to the trial balance? Each account's ledger total
+- **tie-out**: `tied`, `explained`, `differs`, `periods_differ`. Does the ledger tie to the trial balance? Each account's ledger total
   against its trial balance line, debits positive. A difference is `explained` only when every cent has a reason that
   cites its rows: ledger lines dated after the trial balance's day, or an entry posted twice whose extra copies add up
   to exactly what is left. Anything else is `differs`, with the unexplained amount shown whole. Two accounts off by

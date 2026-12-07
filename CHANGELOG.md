@@ -6,6 +6,18 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- **tie-out and schedule use the ledger's own opening balances, and say so.** When no `--opening` trial balance is
+  given and the ledger states opening balances (`opening_balance_line`, as Quarter Ingest reads Xero's Account
+  Transactions), each account starts from its opening balance, and the result says `opening_from: "ledger"` and gives
+  the day ("Opening balances are the ledger's own, at 2026-09-30."). An `--opening` trial balance still wins. Before,
+  those lines were ignored, so every balance sheet account differed by its opening balance.
+- **tie-out: `periods_differ`, a new kind.** When the ledger opens after the first day of the trial balance's year, it
+  holds less than a year-to-date trial balance. An account with an opening balance (a balance sheet account) compares
+  as opening plus lines. An account without one (income or expense) is `periods_differ`: both amounts are shown, and it
+  is never tied, even when they match. On the Xero US demo company (lines October to December against the trial
+  balance at December 31), 12 balance sheet accounts tie and 20 income and expense accounts are `periods_differ`,
+  among them Cost of Goods Sold, Payroll Tax Expense, Postage & Delivery and Wages and Salaries, whose amounts match by
+  coincidence.
 - **`quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME]`**: what would a reviewer ask about before close? The trial
   balance read for balances that should be empty by then: suspense (uncategorized income or expense, Ask My
   Accountant, Suspense), undeposited (Undeposited Funds, Payments to deposit) and opening_balance (Opening Balance
