@@ -21,6 +21,6 @@ head -1 "$out.txt" | grep -q '^Operating Checking, 2026-10 to 2026-12: receipts 
 grep -q '^Prepared from files supplied by the seller\. Not confirmed with the bank\.' "$out.txt"
 grep -q '^2026-11,receipts,2650.00,2200.00,450.00,.*,differs$' "$out/answers.csv"
 grep -q '^2026-11,books cash,1024.50,574.50,450.00,,differs$' "$out/answers.csv"
-grep -q '^FY2026,all measures,,,,3 of 12 months,not proved$' "$out/answers.csv"
+grep -q '^FY2026,all measures,,,,3 of 12 months; 2026-11 receipts differs by 450.00; 2026-11 books cash differs by 450.00,not proved$' "$out/answers.csv"
 test -s "$out/receipts.jsonl"
 echo "cash: ok (November receipts and books cash differ by 450.00; answers in $out)"

@@ -921,6 +921,12 @@ def compute(
         if full:
             rows += measures(label, [data[m] for m in months], True)
         else:
+            labels = {_label(m) for m in months}
+            differing = "".join(
+                f"; {r['period']} {r['measure']} differs by {_printed(r['difference'])}"
+                for r in rows
+                if r["period"] in labels and r["state"] == "differs"
+            )
             rows.append(
                 {
                     "period": label,
@@ -928,7 +934,7 @@ def compute(
                     "first": None,
                     "second": None,
                     "difference": None,
-                    "note": f"{len(have)} of 12 months",
+                    "note": f"{len(have)} of 12 months{differing}",
                     "state": "not proved",
                 }
             )
@@ -1076,6 +1082,11 @@ def _blank(period: str, measure: str, note: str) -> dict:
         "note": note,
         "state": "not proved",
     }
+
+
+def _printed(minor) -> str:
+    """A difference as its row prints it (nothing when the row has none)."""
+    return "" if minor is None else format_amount(minor)
 
 
 def _two(period: str, measure: str, first: int, second: int, note: str) -> dict:

@@ -185,6 +185,16 @@ class Keys(ChainCase):
     def test_s7_gaps(self):
         self.check_scenario("s7-gaps")
 
+    def test_a_partial_period_names_the_months_inside_it_that_differ(self):
+        out = self.tmpdir() / "out"
+        code, _stdout, stderr = run_cash([*scenario_args(FIXTURES / "s7-gaps"), "--out", str(out)])
+        self.assertEqual(code, 1, stderr)
+        rows = {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")}
+        self.assertEqual(
+            rows[("FY2026", "all measures")]["note"], "2 of 12 months; 2026-12 bank roll-forward differs by 40.00"
+        )
+        self.assertEqual(rows[("FY2027", "all measures")]["note"], "1 of 12 months")
+
     def test_s7b_feb_continues(self):
         self.check_scenario("s7b-feb-continues")
 
