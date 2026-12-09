@@ -1,8 +1,8 @@
 {
-  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test downloads this release, checks its SHA-256 against SHA256SUMS and its build attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here. schema_sha256 and the archive hashes were captured from the published, attested v0.3.8 release (quarter-ingest 0.3.8; schema_version 0.1.0; the schema hash is unchanged since v0.3.2). v0.3.4 added Excel workbooks (.xlsx) row for row; v0.3.5 reads a trial balance as trial_balance_line records and gives every ledger_line its row; v0.3.6 adds party and transaction_type to every ledger_line; v0.3.7 reads a receivables aging summary as aging_line records; v0.3.8 reads QuickBooks Online's current general ledger with its Account List (--accounts), Xero Account Transactions (entry_basis, opening_balance_line), a Xero US trial balance, both A/P agings (payable_aging_line), the books currency, and each statement's coverage.",
+  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test downloads this release, checks its SHA-256 against SHA256SUMS and its build attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here. schema_sha256 and the archive hashes were captured from the published, attested v0.3.10 release (quarter-ingest 0.3.10; schema_version 0.1.0; the schema hash is unchanged since v0.3.2). v0.3.4 added Excel workbooks (.xlsx) row for row; v0.3.5 reads a trial balance as trial_balance_line records and gives every ledger_line its row; v0.3.6 adds party and transaction_type to every ledger_line; v0.3.7 reads a receivables aging summary as aging_line records; v0.3.8 reads QuickBooks Online's current general ledger with its Account List (--accounts), Xero Account Transactions (entry_basis, opening_balance_line), a Xero US trial balance, both A/P agings (payable_aging_line), the books currency, and each statement's coverage; v0.3.9 reads more Excel workbooks; v0.3.10 reports each statement's opening balance (opening_minor: BAI2 type code 010, camt.053 OPBD, null for OFX) beside its closing balance in the read's head line.",
   "tool": "ingest",
   "repo": "quarterso/ingest",
-  "version": "v0.3.8",
+  "version": "v0.3.10",
   "contract": "quarter-files-read/1",
   "schema_version": "0.1.0",
   "schema_sha256": "32d64fc9e696541b42a5eb7a483265e48dae780547a541769f37c9381833f145",
@@ -10,8 +10,8 @@
     "signer_workflow": "quarterso/ingest/.github/workflows/release.yml"
   },
   "archives": {
-    "quarter-ingest-v0.3.8-x86_64-unknown-linux-gnu.tar.gz": "e2a402a74d4e5b07866a57f2e1f8cee84f094f93b2918ac780fa5332e84969b8",
-    "quarter-ingest-v0.3.8-aarch64-apple-darwin.tar.gz": "2cac71c363077bf42877c60da2e01df5961c2a7f8dca38612aa9bfe2644e55b9",
-    "quarter-ingest-v0.3.8-x86_64-apple-darwin.tar.gz": "ee49cda9dd84756df30d99afd7b8e76ffa7af5c67aef4d997a5155b7249abc4a"
+    "quarter-ingest-v0.3.10-x86_64-unknown-linux-gnu.tar.gz": "130d2849ca5675139057baed1643b465ff799e285c1d38d6594b4607d3d1f276",
+    "quarter-ingest-v0.3.10-aarch64-apple-darwin.tar.gz": "06c7eb85de4d63d7ff6a839a5954d71f05d27428d818cb01dd76412e3dc3eb2c",
+    "quarter-ingest-v0.3.10-x86_64-apple-darwin.tar.gz": "2fa1085baeff9f17dd43ac67aca86542631697937123d30a001138a73d915df9"
   }
 }

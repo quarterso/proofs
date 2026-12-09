@@ -35,7 +35,7 @@ from quarter.nickel import cash, cash_read
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "chain"
 HAVE_INGEST = bool(os.environ.get("QUARTER_INGEST_BIN"))
 SKIP_REASON = "set QUARTER_INGEST_BIN to the built quarter-ingest to run"
-NO_OPENING = "this quarter-ingest has no opening_minor in the header (needs Ingest from statement-opening, not 0.3.8)"
+NO_OPENING = "this quarter-ingest has no opening_minor in the header (needs Quarter Ingest 0.3.10 or later)"
 
 # The README's arguments after the common ones: scenario directory -> (--from, --to).
 PERIODS = {
