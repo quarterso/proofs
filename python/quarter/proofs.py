@@ -35,6 +35,7 @@ from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
 from quarter.nickel import cash as cash_job
+from quarter.nickel import cash_read, table, webhooks
 from quarter.nickel import close as close_job
 from quarter.nickel import feed as feed_job
 from quarter.nickel import flux as flux_job
@@ -46,7 +47,6 @@ from quarter.nickel import recurring as recurring_job
 from quarter.nickel import review as review_job
 from quarter.nickel import schedule as schedule_job
 from quarter.nickel import spend as spend_job
-from quarter.nickel import table, webhooks
 from quarter.nickel import tie_out as tie_job
 from quarter.nickel import vendors as vendors_job
 
@@ -93,17 +93,17 @@ def _read(path: Path, kind: str | None) -> tuple[list, str]:
         raise Refused(f"{path.name}: {e}") from None
 
 
-def _read_with_header(path: Path) -> tuple[list, str, dict]:
-    """_read for the cash path: the records, the file's hash and Ingest's header line (statement balances)."""
+def _read_bank_file(path: Path) -> tuple[cash_read.BankFile, str]:
+    """A bank file of the cash path: its records, Ingest's header statements (balances, coverage) and the file's hash."""
     try:
         data = path.read_bytes()
     except FileNotFoundError:
         raise Refused(f"{path}: no such file") from None
     try:
-        head, got = files.read_with_header(path)
+        bank, _head = cash_read.read(path)
     except (files.ReadRefused, files.ContractUnknown, files.BinaryMissing) as e:
         raise Refused(f"{path.name}: {e}") from None
-    return got, hashlib.sha256(data).hexdigest(), head
+    return bank, hashlib.sha256(data).hexdigest()
 
 
 def _cited(got: list, name, names: list) -> list:
@@ -695,33 +695,37 @@ def cash(args: list[str]) -> int:
             got, sha = _ledger(Path(name), a.accounts)
             items += _cited(got, name, a.books)
             shas.append(sha)
-        bank: list = []
-        statements: list = []
+        bank_files: list = []
         for name in a.bank:
-            got, sha, head = _read_with_header(Path(name))
-            bank += [r for r in _cited(got, name, a.bank) if r.side == "bank"]
-            statements += [s for s in head.get("statements") or [] if isinstance(s, dict)]
+            bank_file, sha = _read_bank_file(Path(name))
+            records = _cited(bank_file.records, name, a.bank)
+            bank_files.append(dataclasses.replace(bank_file, records=records))
             shas.append(sha)
+        named: dict = {}
         if a.map:
             text, sha = _text_file(a.map, "--map")
             kinds_by_account = cash_job.read_map(text)
+            named["map_sha256"] = sha
         else:
             text, sha = _text_file(a.accounts, "--accounts")
             kinds_by_account = cash_job.kinds_from_accounts(text)
+            named["accounts_sha256"] = sha
         shas.append(sha)
         rules, tax = [], None
         if a.classify:
             text, sha = _text_file(a.classify, "--classify")
             rules = cash_job.read_classify(text)
             shas.append(sha)
+            named["classify_sha256"] = sha
         if a.tax:
             text, sha = _text_file(a.tax, "--tax")
             tax = cash_job.read_tax(text)
             shas.append(sha)
+            named["tax_sha256"] = sha
         opening = cash_job.parse_amount(a.opening, "--opening") if a.opening is not None else None
         result = cash_job.compute(
             items,
-            bank,
+            bank_files,
             account=a.account,
             start=a.start,
             end=a.end,
@@ -730,7 +734,6 @@ def cash(args: list[str]) -> int:
             rules=rules,
             tax=tax,
             fiscal_year_end=a.fiscal_year_end,
-            statements=statements,
         )
         folder = _folder(Path(a.books[0]), a.out, "cash")
     except (Refused, cash_job.CashError) as e:
@@ -738,7 +741,15 @@ def cash(args: list[str]) -> int:
         return 2
 
     rows = [dict(zip(cash_job.COLUMNS, r)) for r in cash_job.rows_for_csv(result["rows"])]
-    inputs = {"files_sha256": shas, "account": a.account, "from": a.start, "to": a.end}
+    inputs = {
+        "files_sha256": shas,
+        **named,
+        "account": a.account,
+        "from": a.start,
+        "to": a.end,
+        "opening_minor": opening,
+        "fiscal_year_end": a.fiscal_year_end,
+    }
     receipts = _cash_receipts(rows, inputs)
     folder.mkdir(parents=True, exist_ok=True)
     with open(folder / "answers.csv", "w", newline="", encoding="utf-8") as fh:

@@ -129,12 +129,6 @@ def to_record(item: dict) -> Record:
     )
 
 
-def read_with_header(path, kind: str | None = None, date_format: str | None = None) -> tuple[dict, list[Record]]:
-    """The contract line (it carries statements[] with each statement's closing balance and coverage) and every record."""
-    head, items = run(path, kind, date_format)
-    return head, [to_record(i) for i in items]
-
-
 def read(path, kind: str | None = None, date_format: str | None = None) -> list[Record]:
     """Every record of one file, in file order. Raises rather than returning a partial read."""
     _head, items = run(path, kind, date_format)

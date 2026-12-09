@@ -14,6 +14,7 @@ match exactly.
 
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import os
@@ -22,12 +23,14 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from quarter import files, proofs
+from quarter.nickel import cash, cash_read
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "cash"
 ACCOUNT = "Operating Checking"
@@ -315,6 +318,292 @@ class Copy(CashCase):
         self.assertEqual(code, 1, err)
         self.check_words(out + err)
         self.assertIn(NOTICE, out)
+
+
+NOT_COVERED = "month not covered by the bank files"
+MEASURES = ("bank roll-forward", "receipts", "disbursements", "books cash")
+
+
+def monthly_rolls(rows):
+    return {p: r for (p, m), r in rows.items() if m == "bank roll-forward" and re.fullmatch(r"\d{4}-\d{2}", p)}
+
+
+@unittest.skipUnless(HAVE_INGEST, "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
+class Decisions(CashCase):
+    """The spec owner's decisions on the reviewer's findings (docs/cash-decisions.md)."""
+
+    def rebased(self, name, d, to=None, bank=None):
+        argv, _ = scenario_args(name, to)
+        src = str(FIXTURES / name)
+        argv = [a.replace(src, str(d)) for a in argv]
+        if bank is not None:
+            at, stop = argv.index("--bank"), argv.index("--from")
+            argv[at + 1 : stop] = [str(b) for b in bank]
+        return argv
+
+    def copy(self, name):
+        d = self.tmpdir() / name
+        shutil.copytree(FIXTURES / name, d)
+        return d
+
+    def go(self, argv):
+        out = self.tmpdir() / "out"
+        code, stdout, stderr = run_cash([*argv, "--out", str(out)])
+        rows = {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")} if code in (0, 1) else {}
+        return code, stdout + stderr, out, rows
+
+    @staticmethod
+    def without(argv, flag):
+        at = argv.index(flag)
+        return argv[:at] + argv[at + 2 :]
+
+    @staticmethod
+    def strip_balance(path):
+        text = path.read_text(encoding="utf-8")
+        stripped = re.sub(r"<LEDGERBAL>.*?</LEDGERBAL>", "", text, flags=re.DOTALL)
+        assert stripped != text
+        path.write_text(stripped, encoding="utf-8")
+
+    def s4_without(self, month):
+        d = self.copy("s4-two-years")
+        (d / "bank" / f"statement-{month}.ofx").unlink()
+        return d
+
+    # 1. coverage is evidence, never "between two covered months"
+
+    def test_an_ofx_month_with_no_statement_is_not_covered_and_nor_is_its_year(self):
+        d = self.s4_without("2026-05")
+        code, text, _out, rows = self.go(self.rebased("s4-two-years", d, bank=sorted((d / "bank").glob("*.ofx"))))
+        self.assertEqual(code, 1, text)
+        for measure in MEASURES:
+            row = rows[("2026-05", measure)]
+            self.assertEqual((row["state"], row["note"]), ("not proved", NOT_COVERED), measure)
+        self.assertEqual(rows[("2026-04", "bank roll-forward")]["state"], "ties")
+        june = rows[("2026-06", "bank roll-forward")]
+        self.assertEqual(june["state"], "not proved")
+        self.assertIn("2026-05", june["note"])
+        self.assertEqual(rows[("2026-07", "bank roll-forward")]["state"], "ties")
+        for key in (("FY2026", "all measures"), ("TTM 2026-12", "all measures"), ("FY2026", "tax gross_receipts")):
+            self.assertEqual((rows[key]["state"], rows[key]["note"]), ("not proved", "11 of 12 months"), key)
+        self.assertEqual(rows[("FY2025", "bank roll-forward")]["state"], "ties")
+        self.assertIn("fiscal year 2026 not proved (11 of 12 months)", text)
+
+    def test_a_csv_month_with_no_line_is_not_covered_and_the_next_month_says_why(self):
+        d = self.copy("s1-clean")
+        text = (d / "bank.csv").read_text(encoding="utf-8")
+        (d / "bank.csv").write_text("".join(l for l in text.splitlines(True) if not l.startswith("2026-11-")))
+        code, text, _out, rows = self.go(self.rebased("s1-clean", d))
+        self.assertEqual(code, 1, text)
+        for measure in MEASURES:
+            row = rows[("2026-11", measure)]
+            self.assertEqual((row["state"], row["note"]), ("not proved", NOT_COVERED), measure)
+        self.assertEqual(rows[("2026-10", "bank roll-forward")]["state"], "computed")
+        december = rows[("2026-12", "bank roll-forward")]
+        self.assertEqual(december["state"], "not proved")
+        self.assertIn("2026-11", december["note"])
+        self.assertNotIn("no --opening", december["note"])
+        self.assertEqual(rows[("FY2026", "all measures")]["note"], "2 of 12 months")
+
+    def test_an_empty_ofx_statement_still_covers_its_month_and_ties_at_zero(self):
+        d = self.copy("s5-balance-break")
+        november = (d / "bank" / "statement-2026-11.ofx").read_text(encoding="utf-8")
+        december = re.sub(r"<STMTTRN>.*?</STMTTRN>\s*", "", november, flags=re.DOTALL)
+        december = december.replace("<DTSTART>20261101</DTSTART>", "<DTSTART>20261201</DTSTART>")
+        december = december.replace("<DTEND>20261201</DTEND>", "<DTEND>20270101</DTEND>")
+        self.assertNotIn("<STMTTRN>", december)
+        (d / "bank" / "statement-2026-12.ofx").write_text(december, encoding="utf-8")
+        bank = sorted((d / "bank").glob("*.ofx"))
+        argv = self.rebased("s5-balance-break", d, bank=bank)
+        argv[argv.index("--to") + 1] = "2026-12"
+        code, text, _out, rows = self.go(argv)
+        self.assertEqual(code, 1, text)
+        for measure in MEASURES:
+            self.assertEqual(rows[("2026-12", measure)]["state"], "ties", measure)
+        self.assertEqual(rows[("2026-12", "bank roll-forward")]["first"], 177500)
+        self.assertEqual(rows[("2026-11", "bank roll-forward")]["state"], "differs")
+
+    # 2. files.py is vendored and pinned
+
+    def test_files_py_matches_its_vendor_lock_pin_and_the_header_read_lives_in_cash_read(self):
+        lock = Path(files.__file__).resolve().parents[2] / "vendor.lock"
+        if not lock.is_file():
+            self.skipTest("no vendor.lock beside this package")
+        entry = next(
+            e for e in json.loads(lock.read_text(encoding="utf-8"))["entries"] if e["dest"].endswith("files.py")
+        )
+        self.assertEqual(hashlib.sha256(Path(files.__file__).read_bytes()).hexdigest(), entry["sha256"])
+        self.assertFalse(hasattr(files, "read_with_header"))
+        bank, head = cash_read.read(FIXTURES / "s5-balance-break" / "bank" / "statement-2026-10.ofx")
+        self.assertEqual(
+            (bank.kind, len(bank.records), head["statements"][0]["closing_minor"]), ("statement", 2, 140000)
+        )
+        csv_file, _head = cash_read.read(FIXTURES / "s1-clean" / "bank.csv")
+        self.assertEqual((csv_file.kind, csv_file.statements), ("csv", []))
+
+    # 3. the year's summary
+
+    def test_a_year_ties_only_when_every_row_ties_roll_forward_included(self):
+        d = self.copy("s4-two-years")
+        argv = self.rebased("s4-two-years", d)
+        _code, text, _out, _rows = self.go(argv)
+        self.assertIn("fiscal year 2025 ties", text)
+        self.assertIn("fiscal year 2026 differs", text)  # the return's gross receipts differ by 500.00
+        no_tax = self.without(argv, "--tax")
+        december = d / "bank" / "statement-2026-12.ofx"
+        december.write_text(december.read_text(encoding="utf-8").replace("35260.00", "35000.00"), encoding="utf-8")
+        _code, text, _out, rows = self.go(no_tax)
+        self.assertEqual(rows[("FY2026", "bank roll-forward")]["state"], "differs")
+        self.assertIn("fiscal year 2025 ties", text)
+        self.assertIn("fiscal year 2026 differs", text)
+        self.strip_balance(december)
+        _code, text, _out, rows = self.go(no_tax)
+        self.assertEqual(rows[("FY2026", "bank roll-forward")]["state"], "not proved")
+        self.assertIn("fiscal year 2026 not proved (1 of 4 rows not proved)", text)
+
+    def test_a_computed_closing_does_not_stop_a_tie_but_the_summary_says_so(self):
+        books, bank = [], []
+        for month in range(1, 13):
+            day = date(2026, month, 15)
+            for account, minor in (("Checking", 10000), ("Sales", -10000)):
+                rec = {"type": "ledger_line", "account": account, "day": day.isoformat(), "amount_minor": minor}
+                books.append({"record": rec, "file": "books.csv", "line": month})
+            rec = {"type": "bank_line", "counterparty": {"name": "CUSTOMER"}}
+            bank.append(
+                files.Record(
+                    "bank", "bank_line", f"id{month}", 10000, "USD", day, frozenset(), month, "bank.csv", "csv", rec
+                )
+            )
+        result = cash.compute(
+            books,
+            [cash_read.BankFile("bank.csv", "csv", bank, [])],
+            account="Checking",
+            start="2026-01",
+            end="2026-12",
+            opening_minor=0,
+            kinds={"Checking": "bank", "Sales": "revenue"},
+        )
+        self.assertIn("fiscal year 2026 ties (closing computed)", result["summary"])
+        states = {r["state"] for r in result["rows"] if r["period"] == "FY2026"}
+        self.assertEqual(states, {"ties", "computed"})
+
+    # 5. one kind of bank file per month
+
+    def test_a_csv_and_a_statement_file_for_the_same_month_are_refused_naming_both(self):
+        d = self.copy("s5-balance-break")
+        october = d / "oct.csv"
+        october.write_text(
+            "Date,Description,Amount,Transaction ID\n2026-10-06,CUSTOMER PAYMENT ACME,900.00,EX-00001\n"
+            "2026-10-14,RENT HARBOR LANE,-500.00,EX-00002\n",
+            encoding="utf-8",
+        )
+        bank = [october, *sorted((d / "bank").glob("*.ofx"))]
+        code, text, _out, _rows = self.go(self.rebased("s5-balance-break", d, bank=bank))
+        self.assertEqual(code, 2, text)
+        for part in ("2026-10", "oct.csv", "statement-2026-10.ofx"):
+            self.assertIn(part, text)
+
+    # 6. amounts
+
+    def test_opening_and_tax_amounts_take_plain_ascii_amounts_only(self):
+        d = self.copy("s1-clean")
+        for bad in ("1e30", "1e5", "$12", "NaN", "0x10", "1000.005", "99999999999999999999999999.99", "١٢٣"):
+            with self.subTest(opening=bad):
+                argv = self.rebased("s1-clean", d)
+                argv[argv.index("--opening") + 1] = bad
+                code, text, _out, _rows = self.go(argv)
+                self.assertEqual(code, 2, text)
+                self.assertIn("--opening", text)
+                self.assertNotIn("Traceback", text)
+        (d / "tax.csv").write_text("fiscal_year,line,amount\n2026,gross_receipts,1e40\n", encoding="utf-8")
+        code, text, _out, _rows = self.go(self.rebased("s1-clean", d))
+        self.assertEqual(code, 2, text)
+        self.assertIn("--tax", text)
+        for good, minor_units in (("1000", 100000), ("-5.5", -550), ("1,234.56", 123456)):
+            self.assertEqual(cash.parse_amount(good, "--opening"), minor_units)
+
+    # 7. notes say the real reason
+
+    def test_notes_never_blame_a_missing_opening_that_was_given_or_an_earlier_month_that_does_not_exist(self):
+        d = self.copy("s1-clean")
+        argv = self.rebased("s1-clean", d)
+        _code, _text, _out, rows = self.go(self.without(argv, "--opening"))
+        rolls = monthly_rolls(rows)
+        self.assertEqual({r["state"] for r in rolls.values()}, {"not proved"})
+        self.assertIn("no --opening was given", rolls["2026-10"]["note"])
+        self.assertNotIn("earlier month", rolls["2026-10"]["note"])
+        d4 = self.s4_without("2025-06")
+        _code, _text, _out, rows = self.go(self.rebased("s4-two-years", d4, bank=sorted((d4 / "bank").glob("*.ofx"))))
+        july = rows[("2025-07", "bank roll-forward")]
+        self.assertEqual(july["state"], "not proved")
+        self.assertIn("2025-06", july["note"])
+        self.assertNotIn("no --opening", july["note"])
+        self.assertNotIn("no --opening", rows[("2025-06", "bank roll-forward")]["note"])
+
+    # 8. a CSV month with a known opening is computed whatever the other months are
+
+    def test_a_csv_month_then_a_statement_month_chain_from_the_opening(self):
+        d = self.copy("s5-balance-break")
+        october = d / "oct.csv"
+        october.write_text(
+            "Date,Description,Amount,Transaction ID\n2026-10-06,CUSTOMER PAYMENT ACME,900.00,EX-00001\n"
+            "2026-10-14,RENT HARBOR LANE,-500.00,EX-00002\n",
+            encoding="utf-8",
+        )
+        bank = [october, d / "bank" / "statement-2026-11.ofx"]
+        code, text, _out, rows = self.go(self.rebased("s5-balance-break", d, bank=bank))
+        self.assertEqual(code, 1, text)
+        self.assertEqual(rows[("2026-10", "bank roll-forward")]["state"], "computed")
+        self.assertEqual(rows[("2026-10", "bank roll-forward")]["first"], 140000)
+        november = rows[("2026-11", "bank roll-forward")]
+        self.assertEqual((november["state"], november["first"], november["second"]), ("differs", 185000, 177500))
+        self.assertEqual(november["difference"], 7500)
+
+    # 9. the receipts record every option that changes the answer
+
+    def test_receipts_record_every_option_that_changes_the_answer(self):
+        d = self.copy("s4-two-years")
+        first = self.tmpdir() / "a"
+        second = self.tmpdir() / "b"
+        argv = self.rebased("s4-two-years", d)
+        run_cash([*argv, "--out", str(first)])
+        other = list(argv)
+        other[other.index("--opening") + 1] = "5000.00"
+        other += ["--fiscal-year-end", "6"]
+        run_cash([*other, "--out", str(second)])
+        inputs = [json.loads((p / "receipts.jsonl").read_text().splitlines()[0])["inputs"] for p in (first, second)]
+        for key in (
+            "opening_minor",
+            "fiscal_year_end",
+            "map_sha256",
+            "classify_sha256",
+            "tax_sha256",
+            "account",
+            "from",
+            "to",
+        ):
+            self.assertIn(key, inputs[0])
+        self.assertEqual((inputs[0]["opening_minor"], inputs[0]["fiscal_year_end"]), (100000, 12))
+        self.assertEqual((inputs[1]["opening_minor"], inputs[1]["fiscal_year_end"]), (500000, 6))
+        self.assertEqual(inputs[0]["map_sha256"], hashlib.sha256((d / "map.csv").read_bytes()).hexdigest())
+        self.assertEqual(inputs[0]["classify_sha256"], hashlib.sha256((d / "classify.toml").read_bytes()).hexdigest())
+        self.assertEqual(inputs[0]["tax_sha256"], hashlib.sha256((d / "tax.csv").read_bytes()).hexdigest())
+
+    # 11. --classify
+
+    def test_classify_reads_single_quoted_literal_strings_and_refuses_other_keys_saying_so(self):
+        d = self.copy("s1-clean")
+        text = (d / "classify.toml").read_text(encoding="utf-8")
+        self.assertNotIn("'", text)
+        self.assertNotIn("\\", text)
+        (d / "classify.toml").write_text(text.replace('"', "'"), encoding="utf-8")
+        code, out_text, out, _rows = self.go(self.rebased("s1-clean", d))
+        self.assertEqual(code, 1, out_text)
+        self.assertEqual(read_rows(out / "answers.csv"), read_rows(FIXTURES / "s1-clean" / "answer-key.csv"))
+        (d / "classify.toml").write_text(text + 'note = "x"\n', encoding="utf-8")
+        code, out_text, _out, _rows = self.go(self.rebased("s1-clean", d))
+        self.assertEqual(code, 2, out_text)
+        self.assertIn("note", out_text)
+        self.assertIn("only match and class", out_text)
 
 
 if __name__ == "__main__":

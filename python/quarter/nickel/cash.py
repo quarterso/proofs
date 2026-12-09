@@ -13,6 +13,10 @@ Per month, four measures, each shown with both amounts and their difference (fir
   disbursements      bank withdrawals less withdrawals whose class is not expense, against expenses in the books.
   books cash         the bank's net change against the net change of the bank account in the books.
 
+A month is covered only by evidence: a statement whose header coverage spans it whole (even with no lines), or, for a
+bank CSV, at least one line dated in it. A month with lines from both a CSV and a statement file is refused. A CSV month
+with a known opening is `computed` (its opening is the month before's closing, statement or computed, or --opening).
+
 Periods: every fiscal year the months touch, then the trailing 12 months ending --to. A period whose 12 months are all
 covered by the bank files gets the four measures; any other gets one `all measures` row, not proved, "N of 12 months".
 The tax return's lines are compared per fully covered fiscal year (return minus Quarter's figure).
@@ -27,7 +31,6 @@ import csv
 import io
 import re
 from datetime import date
-from decimal import Decimal, InvalidOperation
 
 from quarter import money
 from quarter.nickel import recurring
@@ -44,6 +47,7 @@ MAX_MONTHS = 36
 
 REVENUE_TYPES = ("income", "other income")
 EXPENSE_TYPES = ("cost of goods sold", "expense", "expenses", "other expense")
+OTHER_MEASURES = ("receipts", "disbursements", "books cash")
 NOT_COVERED = "month not covered by the bank files"
 
 
@@ -61,16 +65,23 @@ def format_amount(minor: int) -> str:
     return f"{sign}{whole}.{cents:02d}"
 
 
+_AMOUNT = re.compile(r"(-?)((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+))(?:\.([0-9]{1,2}))?", re.ASCII)
+MAX_WHOLE_DIGITS = 12
+
+
 def parse_amount(text: str, what: str = "amount") -> int:
-    """'1,234.56' or '-12.5' to minor units; more than two decimals is refused, never rounded."""
-    raw = str(text).strip().replace(",", "").replace("$", "")
-    try:
-        value = Decimal(raw)
-    except (InvalidOperation, ValueError):
-        raise CashError(f"{what} {str(text)!r}: not an amount") from None
-    if not value.is_finite() or value != value.quantize(Decimal("0.01")):
-        raise CashError(f"{what} {str(text)!r}: give an amount with at most two decimals")
-    return int(value.scaleb(2))
+    """'1234.56', '-12.5' or '1,234.56' to minor units. Only ASCII digits, an optional minus sign, optional thousands
+    commas and at most two decimals are read; an exponent, a currency sign, another digit script or a value of more
+    than 12 whole digits is refused by name, never rounded or guessed."""
+    raw = str(text).strip(" \t")
+    m = _AMOUNT.fullmatch(raw)
+    if not m:
+        raise CashError(f"{what} {str(text)!r}: not an amount; write digits with at most two decimals, like -1234.56")
+    whole = m.group(2).replace(",", "")
+    if len(whole) > MAX_WHOLE_DIGITS:
+        raise CashError(f"{what} {str(text)!r}: too large; the most is {MAX_WHOLE_DIGITS} whole digits")
+    minor = int(whole) * 100 + int((m.group(3) or "").ljust(2, "0") or 0)
+    return -minor if m.group(1) else minor
 
 
 # ----- the small input files -------------------------------------------------------------------------------------------
@@ -147,13 +158,15 @@ def kinds_from_accounts(text: str) -> dict:
 
 
 _HEAD = re.compile(r"^\[\[\s*rule\s*\]\]\s*(#.*)?$")
-_KV = re.compile(r'^(match|class)\s*=\s*"((?:[^"\\]|\\["\\])*)"\s*(#.*)?$')
+_KV = re.compile(r"""^([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(?:"((?:[^"\\]|\\["\\])*)"|'([^']*)')\s*(#.*)?$""")
+_KEYS = ("match", "class")
 
 
 def read_classify(text: str) -> list:
     """--classify: [[rule]] tables with `match` and `class` strings, to [(match, class)] in file order.
 
-    A strict reader of exactly that shape (no tomllib on the 3.9 floor): anything else is refused with its line."""
+    A string is "basic" (with \\" and \\\\ escapes) or 'literal' (no escapes, no single quote inside). A strict reader of
+    exactly that shape (no tomllib on the 3.9 floor): any other key or line is refused with its line number."""
     rules: list = []
     cur = None
     for n, line in enumerate(text.lstrip("\ufeff").splitlines(), start=1):
@@ -166,9 +179,18 @@ def read_classify(text: str) -> list:
             cur = {"line": n}
             continue
         kv = _KV.match(s)
+        if kv and kv.group(1) not in _KEYS:
+            raise CashError(
+                f"--classify line {n}: key {kv.group(1)!r} is not read; a rule holds only match and class "
+                "(other keys are refused, not ignored)"
+            )
         if not kv or cur is None:
-            raise CashError(f'--classify line {n}: {s!r} is not [[rule]], match = "TEXT" or class = "CLASS"')
-        key, value = kv.group(1), re.sub(r"\\(.)", r"\1", kv.group(2))
+            raise CashError(
+                f'--classify line {n}: {s!r} is not [[rule]], match = "TEXT" or class = "CLASS" '
+                "(a quoted or 'single quoted' string)"
+            )
+        key = kv.group(1)
+        value = kv.group(3) if kv.group(3) is not None else re.sub(r"\\(.)", r"\1", kv.group(2))
         if key in cur:
             raise CashError(f"--classify line {n}: {key} given twice in one rule")
         cur[key] = value
@@ -215,6 +237,26 @@ def _first_of_next_month(d: date) -> date:
     return date(d.year + (d.month == 12), d.month % 12 + 1, 1)
 
 
+def statement_month(statement):
+    """The month index a statement's header coverage spans whole, else None.
+
+    The coverage is {from, through}: `from` is the first day of a month and `through` is that month's last day or the
+    first day of the next month (the OFX DTEND). A statement that covers part of a month or several months covers no
+    month here; a statement with no lines still covers its month."""
+    cov = statement.get("coverage") if isinstance(statement, dict) else None
+    if not isinstance(cov, dict):
+        return None
+    try:
+        start, through = date.fromisoformat(str(cov["from"])[:10]), date.fromisoformat(str(cov["through"])[:10])
+    except (KeyError, ValueError):
+        return None
+    following = _first_of_next_month(start)
+    last_day = date.fromordinal(following.toordinal() - 1)
+    if start.day != 1 or through not in (last_day, following):
+        return None
+    return month_index(start.year, start.month)
+
+
 def statement_closings(statements) -> dict:
     """{month index: closing balance in minor units} from the statements in the header line of each Ingest read.
 
@@ -227,18 +269,9 @@ def statement_closings(statements) -> dict:
     clash: set = set()
     for s in statements or []:
         closing = s.get("closing_minor") if isinstance(s, dict) else None
-        cov = s.get("coverage") if isinstance(s, dict) else None
-        if isinstance(closing, bool) or not isinstance(closing, int) or not isinstance(cov, dict):
+        idx = statement_month(s)
+        if idx is None or isinstance(closing, bool) or not isinstance(closing, int):
             continue
-        try:
-            start, through = date.fromisoformat(str(cov["from"])[:10]), date.fromisoformat(str(cov["through"])[:10])
-        except (KeyError, ValueError):
-            continue
-        following = _first_of_next_month(start)
-        last_day = date.fromordinal(following.toordinal() - 1)
-        if start.day != 1 or through not in (last_day, following):
-            continue
-        idx = month_index(start.year, start.month)
         if idx in found and found[idx] != closing:
             clash.add(idx)
         found[idx] = closing
@@ -322,7 +355,7 @@ def _empty() -> dict:
 
 def compute(
     books_items: list,
-    bank_items: list,
+    bank_files: list,
     *,
     account: str,
     start: str,
@@ -332,11 +365,9 @@ def compute(
     rules=(),
     tax=None,
     fiscal_year_end: int = 12,
-    statements=(),
 ) -> dict:
-    """The proof of cash. bank_items are Quarter Ingest records of the bank files, pooled; books_items are Ingest's items.
-
-    statements are the `statements` entries of the bank files' Ingest header lines (closing_minor and coverage)."""
+    """The proof of cash. bank_files are cash_read.BankFile entries (name, kind, records, statements: the `statements`
+    entries of the file's Ingest header line, closing_minor and coverage); books_items are Ingest's items."""
     first, last = _parse_month(start, "--from"), _parse_month(end, "--to")
     if first > last:
         raise CashError(f"--from {start} is after --to {end}")
@@ -354,6 +385,7 @@ def compute(
     undated = [b for b in books if b["day"] is None]
     books = [b for b in books if b["day"] is not None]
 
+    bank_items = [r for bf in bank_files for r in bf.records]
     txns, merged = recurring.dedupe(list(bank_items))
     by_where = {}
     for r in bank_items:
@@ -433,100 +465,134 @@ def compute(
     if merged:
         notes.append(f"{len(merged)} overlapping bank line(s) merged")
 
-    csv_only = bool(bank_items) and all(getattr(r, "kind", None) == "csv" for r in bank_items)
-    balances = statement_closings(statements)
+    balances = statement_closings([s for bf in bank_files if bf.kind == "statement" for s in bf.statements])
 
-    # Covered months: from the first to the last month holding a bank line (a quiet month between two is covered).
-    present = sorted(m for m, d in data.items() if d["bank_lines"])
-    covered = set(range(present[0], present[-1] + 1)) & set(data) if present else set()
+    # Covered months, by evidence only (a month between two covered months is not covered by being between them):
+    # a statement file covers the months its header coverage spans whole (a statement with no lines still covers its
+    # month); a bank CSV covers the months in which it holds at least one line (it cannot show an empty month).
+    stmt_files: dict = {}  # month -> statement files that cover it or hold a line in it
+    csv_files: dict = {}  # month -> CSV files holding a line in it
+    for bf in bank_files:
+        if bf.kind == "statement":
+            for s in bf.statements:
+                idx = statement_month(s)
+                if idx in data:
+                    stmt_files.setdefault(idx, []).append(bf.name)
+        for r in bf.records:
+            idx = month_index(r.occurred_on.year, r.occurred_on.month)
+            if idx in data:
+                (stmt_files if bf.kind == "statement" else csv_files).setdefault(idx, []).append(bf.name)
+    for m in sorted(set(stmt_files) & set(csv_files)):
+        raise CashError(
+            f"month {_label(m)} has bank lines from a CSV ({', '.join(dict.fromkeys(csv_files[m]))}) and from a "
+            f"statement file ({', '.join(dict.fromkeys(stmt_files[m]))}); give one kind of file for each month"
+        )
+    covered = set(stmt_files) | set(csv_files)
 
-    # Month by month, the roll-forward chain.
-    prev_closing = None
+    # Month by month, the roll-forward chain. A month's opening is never derived from its own lines: --opening for the
+    # first month (else the statement balance of the month before it), then the previous month's closing, which is its
+    # statement balance, or for a CSV month the closing computed from its opening.
+    close_at: dict = {}
+    close_why: dict = {}
     for m in range(first, last + 1):
         d = data[m]
-        d["open"] = d["closing"] = None
-        if m in covered:
-            # The opening is never derived from the month's own lines: --opening for the first month, then the
-            # previous month's statement closing (a CSV month chains from the closing computed from --opening).
-            if csv_only:
-                opening = opening_minor if m == first else prev_closing
+        label = _label(m)
+        d["src"] = "statement" if m in stmt_files else "csv" if m in csv_files else None
+        d["stmt"] = balances.get(m) if d["src"] == "statement" else None
+        d["open"], d["open_src"], d["root"], d["open_why"] = None, None, None, ""
+        if m == first:
+            if opening_minor is not None:
+                d["open"], d["open_src"], d["root"] = opening_minor, "given", "--opening"
+            elif balances.get(m - 1) is not None:
+                d["open"], d["open_src"] = balances[m - 1], "statement"
+                d["root"] = f"the {_label(m - 1)} statement balance"
             else:
-                opening = opening_minor if m == first else balances.get(m - 1)
-                if opening is None and m == first:
-                    opening = balances.get(m - 1)
-            d["open"] = opening
-            if opening is not None:
-                d["closing"] = opening + d["dep"] - d["wd"]
-        prev_closing = d["closing"]
-        d["stmt"] = balances.get(m)
-
-    def roll(period: str, dep: int, wd: int, opening, stmt, covered_all: bool, csv_mode: bool) -> dict:
-        if not covered_all:
-            return _blank(period, "bank roll-forward", NOT_COVERED)
-        if stmt is not None:
-            if opening is None:
-                return _blank(
-                    period,
-                    "bank roll-forward",
-                    "opening balance not known: no --opening and no earlier statement balance",
+                d["open_why"] = (
+                    f"opening balance not known: no --opening was given and no statement gives the balance at "
+                    f"the end of {_label(m - 1)}"
                 )
-            closing = opening + dep - wd
+        else:
+            before = data[m - 1]
+            if close_at[m - 1] is not None:
+                d["open"] = close_at[m - 1]
+                d["open_src"] = "statement" if before["src"] == "statement" else "computed"
+                d["root"] = f"the {_label(m - 1)} statement balance" if before["src"] == "statement" else before["root"]
+            else:
+                d["open_why"] = f"opening balance not known: {close_why[m - 1]}"
+        close_at[m], close_why[m] = None, ""
+        if d["src"] is None:
+            close_why[m] = f"{label} is not covered by the bank files"
+        elif d["src"] == "statement":
+            close_at[m] = d["stmt"]
+            if d["stmt"] is None:
+                close_why[m] = f"{label} has no statement balance read"
+        elif d["open"] is not None:
+            close_at[m] = d["open"] + d["dep"] - d["wd"]
+        else:
+            close_why[m] = f"{label} has no closing balance, its opening balance is not known"
+
+    def roll(period: str, ds: list) -> dict:
+        """The bank roll-forward of one month (ds has one entry) or of a whole period (the entries of its months)."""
+        first_d, last_d = ds[0], ds[-1]
+        dep, wd = sum(d["dep"] for d in ds), sum(d["wd"] for d in ds)
+        measure = "bank roll-forward"
+        if last_d["src"] == "statement":
+            if last_d["stmt"] is None:
+                return _blank(period, measure, "statement balance not read")
+            if first_d["open"] is None:
+                return _blank(period, measure, first_d["open_why"])
+            if first_d["open_src"] == "computed" and len(ds) > 1:
+                return _blank(period, measure, "the period opens at a closing computed from CSV lines, not a statement")
+            opening = first_d["open"]
             return _two(
                 period,
-                "bank roll-forward",
-                closing,
-                stmt,
+                measure,
+                opening + dep - wd,
+                last_d["stmt"],
                 f"opening {format_amount(opening)} deposits {format_amount(dep)} withdrawals {format_amount(wd)}; "
                 "second column is the statement's ledger balance",
             )
-        if not csv_mode:
-            return _blank(period, "bank roll-forward", "statement balance not read")
-        if opening is None:
-            return _blank(period, "bank roll-forward", "no --opening, and an earlier month is not covered")
-        closing = opening + dep - wd
+        if first_d["open"] is None:
+            return _blank(period, measure, first_d["open_why"])
+        opening = first_d["open"]
         return {
             "period": period,
-            "measure": "bank roll-forward",
-            "first": closing,
+            "measure": measure,
+            "first": opening + dep - wd,
             "second": None,
             "difference": None,
             "note": f"opening {format_amount(opening)} deposits {format_amount(dep)} withdrawals "
-            f"{format_amount(wd)}; no statement balance; closing computed from --opening",
+            f"{format_amount(wd)}; no statement balance; closing computed from {first_d['root']}",
             "state": "computed",
         }
 
-    def measures(period: str, ds: list, ok: bool, opening, stmt) -> list:
-        sums = {k: sum(d[k] for d in ds) for k in ("dep", "wd", "nonrev", "nonexp", "rev", "exp", "bcash")}
-        rows = [roll(period, sums["dep"], sums["wd"], opening, stmt, ok, csv_only)]
+    def measures(period: str, ds: list, ok: bool) -> list:
         if not ok:
-            rows += [_blank(period, name, NOT_COVERED) for name in ("receipts", "disbursements", "books cash")]
-            return rows
-        rows.append(
+            return [_blank(period, name, NOT_COVERED) for name in ("bank roll-forward", *OTHER_MEASURES)]
+        sums = {k: sum(d[k] for d in ds) for k in ("dep", "wd", "nonrev", "nonexp", "rev", "exp", "bcash")}
+        return [
+            roll(period, ds),
             _two(
                 period,
                 "receipts",
                 sums["dep"] - sums["nonrev"],
                 sums["rev"],
                 f"non-revenue deposits {format_amount(sums['nonrev'])}",
-            )
-        )
-        rows.append(
+            ),
             _two(
                 period,
                 "disbursements",
                 sums["wd"] - sums["nonexp"],
                 sums["exp"],
                 f"non-expense withdrawals {format_amount(sums['nonexp'])}",
-            )
-        )
-        rows.append(_two(period, "books cash", sums["dep"] - sums["wd"], sums["bcash"], ""))
-        return rows
+            ),
+            _two(period, "books cash", sums["dep"] - sums["wd"], sums["bcash"], ""),
+        ]
 
     rows: list = []
     monthly: dict = {}
     for m in range(first, last + 1):
-        ds = [data[m]]
-        got = measures(_label(m), ds, m in covered, data[m]["open"], data[m]["stmt"])
+        got = measures(_label(m), [data[m]], m in covered)
         monthly[m] = got
         rows += got
 
@@ -540,8 +606,7 @@ def compute(
         full = len(have) == 12
         period_info[label] = (months, have, full)
         if full:
-            o = data[months[0]]["open"]
-            rows += measures(label, [data[m] for m in months], True, o, balances.get(months[-1]))
+            rows += measures(label, [data[m] for m in months], True)
         else:
             rows.append(
                 {
@@ -683,12 +748,15 @@ def _summary(account, start, end, first, last, monthly, periods, period_info, ro
         if not full:
             parts.append(f"fiscal year {year} not proved ({len(have)} of 12 months)")
         else:
-            states = [
-                r["state"]
-                for r in rows
-                if r["period"] == label and r["measure"] in ("receipts", "disbursements", "books cash")
-            ]
-            parts.append(f"fiscal year {year} " + ("ties" if all(s == "ties" for s in states) else "differs"))
+            # Ties only when every row of the year ties; a computed closing is not a difference, and is said so.
+            states = [r["state"] for r in rows if r["period"] == label]
+            unproved = states.count("not proved")
+            if "differs" in states:
+                parts.append(f"fiscal year {year} differs")
+            elif unproved:
+                parts.append(f"fiscal year {year} not proved ({unproved} of {len(states)} rows not proved)")
+            else:
+                parts.append(f"fiscal year {year} ties" + (" (closing computed)" if "computed" in states else ""))
     for r in rows:
         if r["measure"].startswith("tax ") and r["state"] == "differs":
             parts.append(f"{r['period']} {r['measure']} differs by {format_amount(r['difference'])}")
