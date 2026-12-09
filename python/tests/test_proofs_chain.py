@@ -273,6 +273,8 @@ def ofx_text(start, end, closing, entries):
     )
 
 
+WHY = "the same account may be written differently by two formats (Ingest masks them differently); run one format per account"
+
 ACME = "CUSTOMER PAYMENT ACME"
 BLUE = "CUSTOMER PAYMENT BLUE"
 RENT = "RENT HARBOR LANE"
@@ -544,7 +546,7 @@ class Fixes(ChainCase):
         code, _o, err, rows, _out = self.go(d, "2026-11", "2026-11")
         self.assertEqual(code, 2)
         self.assertEqual(rows, {})
-        for text in ("2026-11-02.bai", "2026-11-03.bai", "****2345", "****9999", "one account per run"):
+        for text in ("2026-11-02.bai", "2026-11-03.bai", "****2345", "****9999", "one account per run", WHY):
             self.assertIn(text, err)
 
     def test_f7_one_file_naming_two_accounts_is_refused(self):
@@ -560,7 +562,7 @@ class Fixes(ChainCase):
         code, _o, err, rows, _out = self.go(d, "2026-11", "2026-11")
         self.assertEqual(code, 2, err)
         self.assertEqual(rows, {})
-        for text in ("2026-11-02.bai", "****2345", "****9999", "one account per run"):
+        for text in ("2026-11-02.bai", "****2345", "****9999", "one account per run", WHY):
             self.assertIn(text, err)
 
     # F8: two statements that read the same carry their file names
@@ -580,6 +582,76 @@ class Fixes(ChainCase):
             "statement 2026-11-02 (2026-11-02.bai) and statement 2026-11-02 (2026-11-02-copy.bai) cover the same days",
             note,
         )
+
+    def test_f7_files_of_two_formats_for_one_mask_run_with_a_note_that_says_the_match_is_by_four_digits(self):
+        bank = {
+            "2026-11-02.bai": bai2_text(self.day("2026-11-02"), 500000, []),
+            "c.camt053.xml": camt_text(self.day("2026-11-03"), self.day("2026-11-30"), 500000, []),
+        }
+        d = self.scenario(bank)
+        code, _o, err, _rows, out = self.go(d, "2026-11", "2026-11")
+        self.assertNotEqual(code, 2, err)
+        notes = json.loads((out / "answers.json").read_text(encoding="utf-8"))["notes"]
+        self.assertIn(
+            "bank files of different formats (BAI2, camt.053) are matched to one account by the last four digits only",
+            notes,
+        )
+        # One format: no such note.
+        d = self.scenario({"2026-11-02.bai": bai2_text(self.day("2026-11-02"), 500000, [])})
+        _c, _o, err, _rows, out = self.go(d, "2026-11", "2026-11")
+        notes = json.loads((out / "answers.json").read_text(encoding="utf-8"))["notes"]
+        self.assertFalse([n for n in notes if "different formats" in n], notes)
+
+    # Decision 33: a month wholly inside a multi-month statement that carries an opening is computed
+
+    def three_month_files(self):
+        return {
+            "a.camt053.xml": camt_text(self.day("2026-11-01"), self.day("2026-11-09"), 500000, [(self.day("2026-11-05"), ACME, 100000)]),
+            "b.camt053.xml": camt_text(
+                self.day("2026-11-10"), self.day("2027-01-20"), 600000,
+                [(self.day("2026-11-15"), RENT, -50000), (self.day("2026-12-05"), ACME, 90000),
+                 (self.day("2026-12-20"), RENT, -20000), (self.day("2027-01-10"), BLUE, 30000)],
+            ),
+            "c.camt053.xml": camt_text(self.day("2027-01-21"), self.day("2027-01-31"), 650000, [(self.day("2027-01-25"), RENT, -10000)]),
+        }  # fmt: skip
+
+    def test_d33_a_month_inside_a_three_month_statement_is_computed_and_its_neighbours_follow(self):
+        label = "statement 2026-11-10 to 2027-01-20"
+        d = self.scenario(self.three_month_files())
+        _c, _o, err, rows, _out = self.go(d, "2026-11", "2027-01")
+        # November: 5000 + 1000 - 500 = 5500; B's opening 6000 + its November entry (-500) = 5500.
+        nov = self.roll(rows, "2026-11")
+        self.assertEqual((nov["first"], nov["second"], nov["state"]), (550000, None, "computed"), err)
+        # December: opens at 5500 (6000 - 500, the entries dated before the month); 5500 + 900 - 200 = 6200 = 6000 - 500 + 900 - 200.
+        dec = self.roll(rows, "2026-12")
+        self.assertEqual(
+            (dec["first"], dec["second"], dec["difference"], dec["state"]), (620000, None, None, "computed"), err
+        )
+        self.assertIn("opening 5500.00 deposits 900.00 withdrawals 200.00", dec["note"])
+        self.assertIn(f"closing computed from {label}", dec["note"])
+        # January opens at 6200: 6200 + 300 - 100 = 6400 = statement C's closing.
+        jan = self.roll(rows, "2027-01")
+        self.assertEqual(
+            (jan["first"], jan["second"], jan["difference"], jan["state"]), (640000, 640000, 0, "computed"), err
+        )
+        self.assertIn("opening computed in 2026-12", jan["note"])
+        # December is covered for the other measures as the edge months are.
+        for measure in ("receipts", "disbursements", "books cash"):
+            self.assertNotIn(f"{cash.NOT_COVERED}", rows[("2026-12", measure)]["note"], measure)
+        # December alone, with no --opening: the same opening, from the statement.
+        _c, _o, err, rows, _out = self.go(d, "2026-12", "2026-12", opening=None)
+        dec = self.roll(rows, "2026-12")
+        self.assertEqual((dec["first"], dec["state"]), (620000, "computed"), err)
+        self.assertIn(f"opening computed from {label}", dec["note"])
+
+    def test_d33_without_an_opening_the_middle_month_stays_not_proved(self):
+        files = self.three_month_files()
+        files["b.camt053.xml"] = re.sub(r"<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd>.*?</Bal>", "", files["b.camt053.xml"])
+        d = self.scenario(files)
+        _c, _o, err, rows, _out = self.go(d, "2026-12", "2026-12")
+        for measure in ("bank roll-forward", "receipts", "disbursements", "books cash"):
+            got = rows[("2026-12", measure)]
+            self.assertEqual((got["state"], got["note"]), ("not proved", cash.NOT_COVERED), (measure, err))
 
     # Q4: a file with several statements is not chained in this release
 

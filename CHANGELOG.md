@@ -9,6 +9,9 @@ while the version is below 1.0.0 a minor version may change the public interface
 - **cash: statement chains.** A month of daily BAI2 files or weekly camt.053 statements is now judged by chaining the statements on balances (a later opening equals the earlier closing), so a weekend with no file is not a gap. A break shows as `differs` naming both statements; the first or last days of a month with no statement are `not proved`; a month end inside a statement is `computed`. Needs an Ingest that reports `opening_minor`.
 - `quarter-proofs --version` prints the release (`quarter-proofs 0.3.20`), so a fresh download can say what
   it is.
+- **Known limits (cash statement chains).**
+  - One format per account per run: the same account may be written differently by two formats (Ingest masks them differently), so files naming different accounts are refused, and different formats are matched by the last four digits only (the run says so).
+  - Two accounts ending in the same four digits read as one.
 
 ## 0.3.20 (2026-12-09)
 

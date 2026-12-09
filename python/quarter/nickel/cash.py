@@ -365,13 +365,12 @@ def _opens_text(s: dict, what: str, amount: int) -> str:
 
 
 def _chain_facts(m: int, chain: list):
-    """What the chained statements show about month m, or None when none of them touches it (or one covers it and more,
-    which judges it as before). Keys: hit (statements touching the month), first, last, before (the statement before the
+    """What the chained statements show about month m, or None when none of them touches it. Keys: hit (statements touching the month), first, last, before (the statement before the
     first), end ('stated', 'confirmed', 'computed' or 'fail'), end_next, end_note, problems (mismatches and overlaps
     in this month, as note text), mismatch (True when one is a balance mismatch), gaps (days with no statement)."""
     f, l = _span(m)
     hit = [s for s in chain if s["from"] <= l and s["through"] >= f]
-    if not hit or any(s["from"] < f and s["through"] > l for s in hit):
+    if not hit:
         return None
     at = {id(s): i for i, s in enumerate(chain)}
     in_hit = {id(s) for s in hit}
@@ -450,9 +449,24 @@ def _fy_months(fy: int, fye: int) -> list:
 # ----- the computation -------------------------------------------------------------------------------------------------
 
 
-def _one_account(bank_files) -> None:
+def _formats(bank_files) -> list:
+    """The formats of the statement files that name an account (the first word of the header's coverage source:
+    BAI2, camt.053, OFX), in the order met."""
+    out: list = []
+    for bf in bank_files:
+        for s in bf.statements:
+            if isinstance(s, dict) and s.get("account"):
+                source = str((s.get("coverage") or {}).get("source") or "").split()
+                word = source[0] if source else os.path.splitext(bf.name)[1].lstrip(".").upper()
+                if word and word not in out:
+                    out.append(word)
+    return out
+
+
+def _one_account(bank_files) -> list:
     """One account per run: bank files whose headers name more than one account are refused, naming files and accounts.
-    (Several accounts are not read in this release; no other account's lines are ever counted.)"""
+    (Several accounts are not read in this release; no other account's lines are ever counted.) Returns the formats of
+    the files that name the account."""
     seen: dict = {}
     for bf in bank_files:
         for s in bf.statements:
@@ -464,7 +478,12 @@ def _one_account(bank_files) -> None:
                 names.append(bf.name)
     if len(seen) > 1:
         shown = "; ".join(f"account {a!r} in {', '.join(names)}" for a, names in seen.items())
-        raise CashError(f"the bank files name more than one account ({shown}); give the files of one account per run")
+        raise CashError(
+            f"the bank files name more than one account ({shown}); give the files of one account per run; "
+            "the same account may be written differently by two formats (Ingest masks them differently); "
+            "run one format per account"
+        )
+    return _formats(bank_files)
 
 
 def _no_balance_why(m: int, bank_files) -> str:
@@ -547,7 +566,12 @@ def compute(
         raise CashError(f"--fiscal-year-end {fiscal_year_end!r}: give a month from 1 to 12")
     fye = fiscal_year_end
     notes: list = []
-    _one_account(bank_files)
+    formats = _one_account(bank_files)
+    if len(formats) > 1:
+        notes.append(
+            f"bank files of different formats ({', '.join(formats)}) are matched to one account by the last four "
+            "digits only"
+        )
 
     books = _books_lines(books_items, account, kinds)
     if not any(b["account"] == account for b in books):
@@ -779,8 +803,10 @@ def compute(
                 close_why[m] = d["edge_fail"]
                 d["stmt_why"] = d["edge_fail"]
             elif fa["end"] == "computed":
-                inside = [r for r in lst["file"].records if _span(m)[0] <= r.occurred_on <= _span(m)[1]]
-                close_at[m] = lst["open"] + sum(r.amount_minor for r in inside)
+                # The statement's opening plus its entries dated up to the month's end (those before the month too,
+                # when the statement started earlier): its closing on the month's last day.
+                upto = [r for r in lst["file"].records if r.occurred_on <= _span(m)[1]]
+                close_at[m] = lst["open"] + sum(r.amount_minor for r in upto)
                 d["close_computed"] = True
                 d["close_value"] = close_at[m]
                 d["root"] = _stmt_label(lst)
