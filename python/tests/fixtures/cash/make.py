@@ -250,12 +250,12 @@ def build(name, sc, key="answer-key.csv"):
         if len(ym) == 12:
             measures(f"FY{y}", fig(ym), open_at[ym[0]])
         else:
-            rows.append((f"FY{y}", "all measures", "", "", "", f"{len(ym)} of 12 months", "not proved"))
+            rows.append((f"FY{y}", "all measures", "", "", "", f"{len(ym)} of 12 months" + "".join(f"; {r[0]} {r[1]} differs by {r[4]}" for r in rows if r[0] in ym and r[6] == "differs"), "not proved"))
     ttm = ms[-12:]
     if len(ms) >= 12:
         measures(f"TTM {ms[-1]}", fig(ttm), open_at[ttm[0]])
     else:
-        rows.append((f"TTM {ms[-1]}", "all measures", "", "", "", f"{len(ms)} of 12 months", "not proved"))
+        rows.append((f"TTM {ms[-1]}", "all measures", "", "", "", f"{len(ms)} of 12 months" + "".join(f"; {r[0]} {r[1]} differs by {r[4]}" for r in rows if r[0] in ms and r[6] == "differs"), "not proved"))
 
     # Tax return figures (typed by the professional)
     tax = sc.get("tax")

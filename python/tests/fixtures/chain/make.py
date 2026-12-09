@@ -156,8 +156,9 @@ def month_measures(rows, mo, opening, lines, rf):
 def key(p, rows, months_present):
     for y in sorted({m[:4] for m in months_present}):
         n = len([m for m in months_present if m.startswith(y)])
-        rows.append((f"FY{y}", "all measures", "", "", "", f"{n} of 12 months", "not proved"))
-    rows.append((f"TTM {months_present[-1]}", "all measures", "", "", "", f"{len(months_present)} of 12 months", "not proved"))
+        ym = [m for m in months_present if m.startswith(y)]
+        rows.append((f"FY{y}", "all measures", "", "", "", f"{n} of 12 months" + "".join(f"; {r[0]} {r[1]} differs by {r[4]}" for r in rows if r[0] in ym and r[6] == "differs"), "not proved"))
+    rows.append((f"TTM {months_present[-1]}", "all measures", "", "", "", f"{len(months_present)} of 12 months" + "".join(f"; {r[0]} {r[1]} differs by {r[4]}" for r in rows if r[0] in months_present and r[6] == "differs"), "not proved"))
     write(os.path.join(p, "answer-key.csv"), "period,measure,first,second,difference,note,state\n"
           + "".join(",".join(r) + "\n" for r in rows))
 

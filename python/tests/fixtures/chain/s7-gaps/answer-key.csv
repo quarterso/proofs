@@ -11,6 +11,6 @@ period,measure,first,second,difference,note,state
 2027-01,receipts,,,,no statement covers 2027-01-30 to 2027-01-31 at the end of the month; month not covered by the bank files,not proved
 2027-01,disbursements,,,,no statement covers 2027-01-30 to 2027-01-31 at the end of the month; month not covered by the bank files,not proved
 2027-01,books cash,,,,no statement covers 2027-01-30 to 2027-01-31 at the end of the month; month not covered by the bank files,not proved
-FY2026,all measures,,,,2 of 12 months,not proved
+FY2026,all measures,,,,2 of 12 months; 2026-12 bank roll-forward differs by 40.00,not proved
 FY2027,all measures,,,,1 of 12 months,not proved
-TTM 2027-01,all measures,,,,3 of 12 months,not proved
+TTM 2027-01,all measures,,,,3 of 12 months; 2026-12 bank roll-forward differs by 40.00,not proved

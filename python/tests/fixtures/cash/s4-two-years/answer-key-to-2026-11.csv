@@ -95,7 +95,7 @@ FY2025,bank roll-forward,24950.00,24950.00,0.00,opening 1000.00 deposits 33190.0
 FY2025,receipts,20190.00,20190.00,0.00,non-revenue deposits 13000.00,ties
 FY2025,disbursements,7440.00,7440.00,0.00,non-expense withdrawals 1800.00,ties
 FY2025,books cash,23950.00,23950.00,0.00,,ties
-FY2026,all measures,,,,11 of 12 months,not proved
+FY2026,all measures,,,,11 of 12 months; 2026-10 receipts differs by -1000.00; 2026-10 books cash differs by -1000.00; 2026-11 receipts differs by 1000.00; 2026-11 books cash differs by 1000.00,not proved
 TTM 2026-11,bank roll-forward,34235.00,34235.00,0.00,opening 24105.00 deposits 23170.00 withdrawals 13040.00; second column is the statement's ledger balance,ties
 TTM 2026-11,receipts,23170.00,23170.00,0.00,non-revenue deposits 0.00,ties
 TTM 2026-11,disbursements,7440.00,7440.00,0.00,non-expense withdrawals 5600.00,ties

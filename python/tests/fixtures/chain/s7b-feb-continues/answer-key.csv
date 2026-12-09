@@ -11,6 +11,6 @@ period,measure,first,second,difference,note,state
 2027-01,receipts,1000.00,1000.00,0.00,non-revenue deposits 0.00,ties
 2027-01,disbursements,500.00,500.00,0.00,non-expense withdrawals 0.00,ties
 2027-01,books cash,500.00,500.00,0.00,,ties
-FY2026,all measures,,,,2 of 12 months,not proved
+FY2026,all measures,,,,2 of 12 months; 2026-12 bank roll-forward differs by 40.00,not proved
 FY2027,all measures,,,,1 of 12 months,not proved
-TTM 2027-01,all measures,,,,3 of 12 months,not proved
+TTM 2027-01,all measures,,,,3 of 12 months; 2026-12 bank roll-forward differs by 40.00,not proved
