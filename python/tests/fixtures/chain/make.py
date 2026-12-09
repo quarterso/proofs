@@ -236,7 +236,7 @@ for mo in ["2026-11", "2026-12", "2027-01"]:
               rfnote(opening, dep, wd, f"; second column is the last statement's closing balance (2026-11-30); no statement on {gaps}"), "ties")
     elif mo == "2026-12":
         rf = (f"{c:.2f}", f"{ms[-1][2]:.2f}", f"{c - ms[-1][2]:.2f}",
-              rfnote(opening, dep, wd, "; second column is the last statement's closing balance (2026-12-31); statement 2026-12-14 opens 40.00 below statement 2026-12-11's closing"), "differs")
+              rfnote(opening, dep, wd, f"; second column is the last statement's closing balance (2026-12-31); statement 2026-12-14 opens 40.00 below statement 2026-12-11's closing; no statement on {gaps}"), "differs")
     else:
         rf = ("", "", "", "no statement covers 2027-01-30 to 2027-01-31 at the end of the month; month not covered by the bank files", "not proved")
     month_measures(rows, mo, opening, L, rf)
@@ -261,7 +261,7 @@ for mo in ["2026-11", "2026-12", "2027-01"]:
         extra = f"; second column is the last statement's closing balance (2026-11-30); no statement on {gaps}"
         state = "ties"
     elif mo == "2026-12":
-        extra = "; second column is the last statement's closing balance (2026-12-31); statement 2026-12-14 opens 40.00 below statement 2026-12-11's closing"
+        extra = f"; second column is the last statement's closing balance (2026-12-31); statement 2026-12-14 opens 40.00 below statement 2026-12-11's closing; no statement on {gaps}"
         state = "differs"
     else:
         extra = f"; second column is the last statement's closing balance (2027-01-29); confirmed by statement 2027-02-01's opening; no statement on {gaps}"

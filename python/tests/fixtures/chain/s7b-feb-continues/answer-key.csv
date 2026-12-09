@@ -3,7 +3,7 @@ period,measure,first,second,difference,note,state
 2026-11,receipts,2000.00,2000.00,0.00,non-revenue deposits 0.00,ties
 2026-11,disbursements,650.00,650.00,0.00,non-expense withdrawals 0.00,ties
 2026-11,books cash,1350.00,1350.00,0.00,,ties
-2026-12,bank roll-forward,7350.00,7310.00,40.00,opening 6350.00 deposits 1500.00 withdrawals 500.00; second column is the last statement's closing balance (2026-12-31); statement 2026-12-14 opens 40.00 below statement 2026-12-11's closing,differs
+2026-12,bank roll-forward,7350.00,7310.00,40.00,opening 6350.00 deposits 1500.00 withdrawals 500.00; second column is the last statement's closing balance (2026-12-31); statement 2026-12-14 opens 40.00 below statement 2026-12-11's closing; no statement on 2026-12-05 2026-12-06 2026-12-12 2026-12-13 2026-12-19 2026-12-20 2026-12-26 2026-12-27,differs
 2026-12,receipts,1500.00,1500.00,0.00,non-revenue deposits 0.00,ties
 2026-12,disbursements,500.00,500.00,0.00,non-expense withdrawals 0.00,ties
 2026-12,books cash,1000.00,1000.00,0.00,,ties
