@@ -875,9 +875,10 @@ def compute(
             "state": "computed",
         }
 
-    def measures(period: str, ds: list, ok: bool) -> list:
+    def measures(period: str, ds: list, ok: bool, own: bool = False) -> list:
         # A chain month whose first or last edge no statement shows is not proved in every measure, naming the edge.
-        why = [(d["m"], d["edge_fail"]) for d in ds if d.get("edge_fail")]
+        # A period (own=True) computes its own figures from its months' sums even then; period_rows judges the states.
+        why = [] if own else [(d["m"], d["edge_fail"]) for d in ds if d.get("edge_fail")]
         if not ok or why:
             note = NOT_COVERED if not why else (why[0][1] if len(ds) == 1 else f"{_label(why[0][0])}: {why[0][1]}")
             note = note if not why else f"{note}; {NOT_COVERED}"
@@ -902,6 +903,42 @@ def compute(
             _two(period, "books cash", sums["dep"] - sums["wd"], sums["bcash"], ""),
         ]
 
+    def period_rows(label: str, months: list) -> list:
+        """The four measures of a fully covered period. Receipts, disbursements and books cash keep the period's own
+        sums (a timing difference that reverses inside the period ties) and the note names every month inside it that
+        differs. A month not proved makes the measure not proved, unless the period's own figure differs. The bank
+        roll-forward is strict: a month that differs makes the period differ, offsetting months included."""
+        ds = [data[m] for m in months]
+        lost = [_label(m) for m in months if data[m].get("edge_fail")]
+        base = measures(label, ds, True, own=True)
+        out = []
+        for i, name in enumerate(("bank roll-forward", *OTHER_MEASURES)):
+            mrows = [(m, monthly[m][i]) for m in months]
+            differ = [(m, r) for m, r in mrows if r["state"] == "differs"]
+            row = dict(base[i])
+            if i == 0:
+                if differ and lost:
+                    names = ", ".join(_label(m) for m, _r in differ)
+                    row = {"period": label, "measure": name, "first": None, "second": None}
+                    row["difference"] = sum(r["difference"] or 0 for _m, r in differ)
+                    row["note"] = f"differs in {names}; not proved: {', '.join(lost)}"
+                    row["state"] = "differs"
+                elif lost:
+                    row = _blank(label, name, f"not proved: {', '.join(lost)}")
+                elif differ and row["state"] != "differs":
+                    names = ", ".join(_label(m) for m, _r in differ)
+                    row["state"] = "differs"
+                    row["difference"] = sum(r["difference"] or 0 for _m, r in differ)
+                    row["note"] = f"{row['note']}; differs in {names}" if row["note"] else f"differs in {names}"
+            else:
+                if lost and row["state"] != "differs":
+                    row = _blank(label, name, f"not proved: {', '.join(lost)}")
+                else:
+                    said = [f"{_label(m)} {name} differs by {_printed(r['difference'])}" for m, r in differ]
+                    row["note"] = "; ".join(([row["note"]] if row["note"] else []) + said)
+            out.append(row)
+        return out
+
     rows: list = []
     monthly: dict = {}
     for m in range(first, last + 1):
@@ -919,7 +956,7 @@ def compute(
         full = len(have) == 12
         period_info[label] = (months, have, full)
         if full:
-            rows += measures(label, [data[m] for m in months], True)
+            rows += period_rows(label, months)
         else:
             labels = {_label(m) for m in months}
             differing = "".join(

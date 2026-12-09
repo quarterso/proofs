@@ -671,6 +671,76 @@ class Fixes(ChainCase):
         self.assertEqual(cash.chain_statements([two]), [])
         self.assertEqual(len(cash.chain_statements([cash_read.BankFile("b.bai", "statement", [], [one])])), 1)
 
+    # Decision 36: a period keeps its own sums; a month not proved makes the measure not proved unless the figure differs
+
+    def year_ending_on_a_friday(self, drop=4000):
+        last = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 25]  # the data stops on Friday 25 December
+        bank, balance = {}, 500000
+        for m in range(1, 13):
+            first_opening = balance
+            if m == 6:
+                balance -= drop  # the 30 June file opens 40.00 below the 1 June closing
+            first, end = date(2026, m, 1), date(2026, m, last[m - 1])
+            bank[f"{first}.bai"] = bai2_text(first, first_opening, [])
+            bank[f"{end}.bai"] = bai2_text(end, balance, [])
+        return bank
+
+    def quiet_year(self, bank, books_date="01/05/2025"):
+        """A scenario whose books hold one pair of lines (dated books_date; 2025 is left out), so only the bank files move."""
+        d = self.scenario(bank)
+        (d / "books.csv").write_text(
+            "Example Cash Co.\nGeneral Ledger\n\n\n,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance\n"
+            f"Operating Checking,,,,,,,,\n,{books_date},Deposit,,Customer Payment Acme,,Sales,100.00,100.00\n"
+            f"Total for Operating Checking,,,,,,,$100.00,\nSales,,,,,,,,\n"
+            f",{books_date},Deposit,,Customer Payment Acme,,Operating Checking,-100.00,-100.00\n",
+            encoding="utf-8",
+        )
+        return d
+
+    def test_d36_a_year_with_a_break_and_a_month_not_proved_differs_and_the_rest_are_not_proved(self):
+        d = self.quiet_year(self.year_ending_on_a_friday())
+        _c, _o, err, rows, _out = self.go(d, "2026-01", "2026-12")
+        self.assertEqual(self.roll(rows, "2026-06")["difference"], 4000, err)
+        self.assertEqual(self.roll(rows, "2026-12")["state"], "not proved")
+        for period in ("FY2026", "TTM 2026-12"):
+            got = self.roll(rows, period)
+            self.assertEqual(
+                (got["state"], got["first"], got["second"], got["difference"], got["note"]),
+                ("differs", None, None, 4000, "differs in 2026-06; not proved: 2026-12"),
+                period,
+            )
+            for measure in ("receipts", "disbursements", "books cash"):
+                other = rows[(period, measure)]
+                self.assertEqual(
+                    (other["state"], other["note"]), ("not proved", "not proved: 2026-12"), (period, measure)
+                )
+        # A period with fewer than 12 months present stays one all-measures row.
+        _c, _o, err, rows, _out = self.go(d, "2026-03", "2026-12")
+        got = rows[("FY2026", "all measures")]
+        self.assertEqual(
+            (got["state"], got["note"]),
+            ("not proved", "10 of 12 months; 2026-06 bank roll-forward differs by 40.00"),
+            err,
+        )
+        self.assertNotIn(("FY2026", "bank roll-forward"), rows)
+
+    def test_d36_a_year_with_a_month_not_proved_and_no_break_is_not_proved_never_ties(self):
+        d = self.quiet_year(self.year_ending_on_a_friday(drop=0))
+        _c, _o, err, rows, _out = self.go(d, "2026-01", "2026-12")
+        got = self.roll(rows, "FY2026")
+        self.assertEqual((got["state"], got["note"]), ("not proved", "not proved: 2026-12"), err)
+
+    def test_d36_a_period_whose_own_figure_differs_wins_over_a_month_not_proved(self):
+        d = self.quiet_year(self.year_ending_on_a_friday(drop=0), books_date="03/05/2026")
+        _c, _o, err, rows, _out = self.go(d, "2026-01", "2026-12")
+        got = rows[("FY2026", "receipts")]
+        self.assertEqual(
+            (got["state"], got["difference"], got["note"]),
+            ("differs", -10000, "non-revenue deposits 0.00; 2026-03 receipts differs by -100.00"),
+            err,
+        )
+        self.assertEqual(rows[("FY2026", "disbursements")]["state"], "not proved", err)
+
 
 class Keyfiles(unittest.TestCase):
     def test_every_answer_key_row_has_exactly_seven_csv_fields(self):
