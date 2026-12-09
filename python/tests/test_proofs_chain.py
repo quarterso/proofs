@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from test_proofs_cash import ACCOUNT, COLUMNS, minor, read_rows, run_cash  # noqa: F401
+from test_proofs_cash import scenario_args as cash_scenario_args
 
 from quarter import files
 from quarter.nickel import cash, cash_read
@@ -386,6 +387,21 @@ class Fixes(ChainCase):
         self.assertEqual(got["state"], "differs")
         self.assertIn("closing computed from statement 2026-11-25 to 2026-12-03", got["note"])
 
+    def test_d23_offsetting_breaks_with_a_computed_closing_still_differ_with_a_difference(self):
+        a1 = camt_text(self.day("2026-11-01"), self.day("2026-11-10"), 500000, [])
+        a2 = camt_text(self.day("2026-11-11"), self.day("2026-11-20"), 504000, [(self.day("2026-11-15"), ACME, 100000)])
+        a3 = camt_text(self.day("2026-11-21"), self.day("2026-11-24"), 600000, [])
+        b = camt_text(self.day("2026-11-25"), self.day("2026-12-03"), 600000, [(self.day("2026-11-28"), BLUE, 50000)])
+        d = self.scenario({"a1.camt053.xml": a1, "a2.camt053.xml": a2, "a3.camt053.xml": a3, "b.camt053.xml": b})
+        _c, _o, err, rows, _out = self.go(d, "2026-11", "2026-11")
+        got = self.roll(rows, "2026-11")
+        # 5000 + 1000 + 500 = 6500 and the computed closing is 6000 + 500 = 6500: the two breaks (+40, -40) offset.
+        self.assertEqual(
+            (got["state"], got["first"], got["second"], got["difference"]), ("differs", 650000, 650000, 0), err
+        )
+        self.assertIn("opens 40.00 above", got["note"])
+        self.assertIn("opens 40.00 below", got["note"])
+
     # F2: a month whose first statement started before it never takes that statement's opening as its own
 
     def test_f2_s9_december_alone_opens_at_the_edge_statements_opening_plus_its_entries_before_the_month(self):
@@ -736,10 +752,44 @@ class Fixes(ChainCase):
         got = rows[("FY2026", "receipts")]
         self.assertEqual(
             (got["state"], got["difference"], got["note"]),
-            ("differs", -10000, "non-revenue deposits 0.00; 2026-03 receipts differs by -100.00"),
+            ("differs", -10000, "non-revenue deposits 0.00; 2026-03 receipts differs by -100.00; not proved: 2026-12"),
             err,
         )
         self.assertEqual(rows[("FY2026", "disbursements")]["state"], "not proved", err)
+
+    def test_d36_a_period_measure_that_differs_with_a_month_not_proved_names_the_months_not_proved(self):
+        d = self.quiet_year(self.year_ending_on_a_friday(drop=0), books_date="03/05/2026")
+        _c, _o, err, rows, _out = self.go(d, "2026-01", "2026-12")
+        got = rows[("FY2026", "receipts")]
+        self.assertEqual(
+            (got["state"], got["note"]),
+            ("differs", "non-revenue deposits 0.00; 2026-03 receipts differs by -100.00; not proved: 2026-12"),
+            err,
+        )
+        self.assertEqual(rows[("TTM 2026-12", "receipts")]["note"], got["note"])
+
+    def test_d36_no_answer_row_in_any_scenario_says_differs_without_its_difference(self):
+        runs = []  # (name, argv or rows)
+        for name in ("s1-clean", "s2-unrecorded-deposit", "s3-fees-not-recorded", "s4-two-years", "s5-balance-break"):
+            runs.append((name, cash_scenario_args(name)[0]))
+        runs.append(("s4 to 2026-11", cash_scenario_args("s4-two-years", to="2026-11")[0]))
+        for d in scenarios():
+            runs.append((d.name, scenario_args(d)))
+        edge = self.scenario(self.edge_files())
+        for opening in ("5000.00", "5100.00"):  # decision 23: the computed closing agrees, then disagrees
+            _c, _o, _e, rows, _out = self.go(edge, "2026-11", "2026-11", opening=opening)
+            runs.append((f"d23 opening {opening}", rows))
+        for name, argv in runs:
+            if isinstance(argv, dict):
+                rows = argv
+            else:
+                out = self.tmpdir() / "out"
+                run_cash([*argv, "--out", str(out)])
+                rows = {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")}
+            for key, row in rows.items():
+                if row["state"] == "differs":
+                    with self.subTest(run=name, row=key):
+                        self.assertNotEqual(row["difference"], "")
 
 
 class Keyfiles(unittest.TestCase):

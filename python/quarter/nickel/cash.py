@@ -935,6 +935,8 @@ def compute(
                     row = _blank(label, name, f"not proved: {', '.join(lost)}")
                 else:
                     said = [f"{_label(m)} {name} differs by {_printed(r['difference'])}" for m, r in differ]
+                    if lost:  # the period's own figure differs and wins, but a month not proved is never hidden
+                        said.append(f"not proved: {', '.join(lost)}")
                     row["note"] = "; ".join(([row["note"]] if row["note"] else []) + said)
             out.append(row)
         return out
@@ -1091,7 +1093,7 @@ def _chain_roll(period: str, d: dict) -> dict:
     if fa["gaps"]:
         parts.append("no statement on " + " ".join(fa["gaps"]))
     note = "; ".join(parts)
-    if fa["end"] == "computed" and first == closing:
+    if fa["end"] == "computed" and first == closing and not fa["mismatch"]:
         return {
             "period": period,
             "measure": measure,
@@ -1099,7 +1101,7 @@ def _chain_roll(period: str, d: dict) -> dict:
             "second": None,
             "difference": None,
             "note": note,
-            "state": "differs" if fa["mismatch"] else "computed",
+            "state": "computed",
         }
     row = _two(period, measure, first, closing, note)
     if row["state"] == "ties" and fa["mismatch"]:
