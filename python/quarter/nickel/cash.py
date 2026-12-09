@@ -426,7 +426,7 @@ def compute(
         return {
             "period": period, "measure": "bank roll-forward", "first": closing, "second": None, "difference": None,
             "note": f"opening {format_amount(opening)} deposits {format_amount(dep)} withdrawals "
-                    f"{format_amount(wd)}; no statement balance, closing computed from --opening",
+                    f"{format_amount(wd)}; no statement balance; closing computed from --opening",
             "state": "computed",
         }
 

@@ -56,6 +56,9 @@ Quarter Proofs reads three kinds of export, each through Quarter Ingest:
   `proofs after-close`.
 - **A general ledger export with a transaction type and name on each line** for `proofs 1099`, and, if you keep
   one, a CSV of the vendors with a W-9 on file.
+- **A general ledger export, the statements of one bank account and a map of your accounts** for `proofs cash`: a
+  month-by-month proof of cash. Optionally the bank balance at the start, rules that class the bank lines, and the
+  figures you type from the tax return.
 
 ```sh
 python3 -I python/bin/quarter-proofs payouts PAYOUTS.csv BANK.csv --out DIR
@@ -78,6 +81,7 @@ python3 -I python/bin/quarter-proofs aging BOOKS... --aging FILE --account NAME 
 python3 -I python/bin/quarter-proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]
 python3 -I python/bin/quarter-proofs after-close CLOSED_TB LATER_TB [--out DIR] [--json]
+python3 -I python/bin/quarter-proofs cash BOOKS... --bank FILE... --account NAME --from YYYY-MM --to YYYY-MM [--opening AMOUNT] [--map FILE | --accounts FILE] [--classify FILE] [--tax FILE] [--fiscal-year-end MM] [--out DIR] [--json]
 ```
 
 (Or `quarter proofs payouts ...` when the `quarter` command is installed.)
@@ -189,6 +193,25 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   file, are refused. Run both on the same basis (accrual or cash) with the same report settings: an accrual trial
   balance against a cash one moves nearly every account. Each answer gives both balances, the change, and the line
   on each trial balance.
+- **cash**: `ties`, `differs`, `computed`, `not proved`. Does the bank agree with the books, month by month? For
+  each month in `--from` to `--to` there are four measures: the bank roll-forward (opening plus deposits less
+  withdrawals, against the statement's closing balance where the statement carries one; with a bank CSV, which has
+  none, the closing is `computed` from `--opening`), receipts (bank deposits that are revenue, against revenue in the
+  books), disbursements (bank withdrawals that are expenses, against expenses in the books) and books cash (the bank's
+  net change against the net change of `--account` in the books). Each fiscal year the months touch, and the trailing
+  12 months ending `--to`, get the same four measures when all 12 months are covered by the bank files, and one
+  `all measures` row, `not proved`, naming the months present ("3 of 12 months") when they are not. `--tax` takes
+  `fiscal_year,line,amount` rows typed from the return (`gross_receipts`, `total_deductions`, and optionally
+  `returns_allowances`, `cost_of_goods_sold`) and compares them with the year's figures, return minus Quarter's.
+  Every account in the books is named by `--map FILE` (`account,kind`, kinds `bank`, `revenue`, `expense`, `other`) or
+  `--accounts FILE`; one that neither names is refused by name. `--classify FILE` holds rules, first match wins, that
+  class a bank line by a case-insensitive piece of its description (`[[rule]] match = "TEXT" class = "CLASS"`);
+  a class that does not fit the line's sign is refused. Every difference is shown with its amount; there is no
+  tolerance. Writes `answers.csv`, `answers.json`, `lines.csv` (every bank and books line used) and a hash-chained
+  `receipts.jsonl`. Exit 0 when every measure ties, 1 when any differs or is not proved, 2 when refused. OFX statement
+  balances are not read yet by Quarter Ingest 0.3.8, so an OFX roll-forward is `not proved`. Every text output says:
+  "Prepared from files supplied by the seller. Not confirmed with the bank. This is a reconciliation workpaper, not
+  an opinion; the professional who runs it is responsible for its use."
 - **aging**: per currency `total_no_ledger`, `total_wrong_side`, `total_differs`, `total_offset` or `total_tied`,
   then per customer `differs`, `aging_only`, `ledger_only`, `unassigned`, `unproved`, `tied`. Does the receivables
   aging summary tie to the A/R account named by `--account`? The balance is taken on the aging's own day: every ledger
