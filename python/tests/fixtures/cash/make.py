@@ -217,7 +217,13 @@ def build(name, sc, key="answer-key.csv"):
     def st(x):
         return "ties" if x == 0 else "differs"
 
-    def measures(period, f, opening):
+    def measures(period, f, opening, mlist=None):
+        def months_differ(measure):
+            # Decision (PM, 2026-12-09): a period keeps its own sum; its note names every month inside it that differs.
+            if not mlist:
+                return ""
+            return "".join(f"; {r[0]} {r[1]} differs by {r[4]}" for r in rows if r[0] in mlist and r[1] == measure and r[6] == "differs")
+
         closing = opening + f["dep"] - f["wd"]
         note = f"opening {opening:.2f} deposits {f['dep']:.2f} withdrawals {f['wd']:.2f}"
         if sc["bank"] == "csv":
@@ -229,12 +235,12 @@ def build(name, sc, key="answer-key.csv"):
                          note + "; second column is the statement's ledger balance", st(closing - stmt)))
         r1, r2 = f["dep"] - f["nonrev"], f["rev"]
         rows.append((period, "receipts", f"{r1:.2f}", f"{r2:.2f}", f"{r1 - r2:.2f}",
-                     f"non-revenue deposits {f['nonrev']:.2f}", st(r1 - r2)))
+                     f"non-revenue deposits {f['nonrev']:.2f}" + months_differ("receipts"), st(r1 - r2)))
         d1, d2 = f["wd"] - f["nonexp"], f["exp"]
         rows.append((period, "disbursements", f"{d1:.2f}", f"{d2:.2f}", f"{d1 - d2:.2f}",
-                     f"non-expense withdrawals {f['nonexp']:.2f}", st(d1 - d2)))
+                     f"non-expense withdrawals {f['nonexp']:.2f}" + months_differ("disbursements"), st(d1 - d2)))
         c1, c2 = f["dep"] - f["wd"], f["bookcash"]
-        rows.append((period, "books cash", f"{c1:.2f}", f"{c2:.2f}", f"{c1 - c2:.2f}", "", st(c1 - c2)))
+        rows.append((period, "books cash", f"{c1:.2f}", f"{c2:.2f}", f"{c1 - c2:.2f}", months_differ("books cash").lstrip("; "), st(c1 - c2)))
         return closing + f["hid"]  # the next month opens at the statement balance
 
     opening = OPENING
@@ -248,12 +254,12 @@ def build(name, sc, key="answer-key.csv"):
     for y in years:
         ym = [m for m in ms if m.startswith(str(y))]
         if len(ym) == 12:
-            measures(f"FY{y}", fig(ym), open_at[ym[0]])
+            measures(f"FY{y}", fig(ym), open_at[ym[0]], ym)
         else:
             rows.append((f"FY{y}", "all measures", "", "", "", f"{len(ym)} of 12 months" + "".join(f"; {r[0]} {r[1]} differs by {r[4]}" for r in rows if r[0] in ym and r[6] == "differs"), "not proved"))
     ttm = ms[-12:]
     if len(ms) >= 12:
-        measures(f"TTM {ms[-1]}", fig(ttm), open_at[ttm[0]])
+        measures(f"TTM {ms[-1]}", fig(ttm), open_at[ttm[0]], ttm)
     else:
         rows.append((f"TTM {ms[-1]}", "all measures", "", "", "", f"{len(ms)} of 12 months" + "".join(f"; {r[0]} {r[1]} differs by {r[4]}" for r in rows if r[0] in ms and r[6] == "differs"), "not proved"))
 
