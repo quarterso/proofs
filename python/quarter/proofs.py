@@ -675,8 +675,12 @@ def cash(args: list[str]) -> int:
     kinds.add_argument("--accounts", metavar="FILE", help="the QuickBooks Online Account List export (CSV)")
     parser.add_argument("--classify", metavar="FILE", help="TOML rules that class each bank line, first match wins")
     parser.add_argument("--tax", metavar="FILE", help="CSV of fiscal_year,line,amount typed from the return")
-    parser.add_argument("--fiscal-year-end", type=int, default=12, metavar="MM", help="last month of the year (default 12)")
-    parser.add_argument("--out", help="a new or empty folder for the answers (default: cash next to the first books file)")
+    parser.add_argument(
+        "--fiscal-year-end", type=int, default=12, metavar="MM", help="last month of the year (default 12)"
+    )
+    parser.add_argument(
+        "--out", help="a new or empty folder for the answers (default: cash next to the first books file)"
+    )
     parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
     try:
         a = parser.parse_args(args)
@@ -716,8 +720,17 @@ def cash(args: list[str]) -> int:
             shas.append(sha)
         opening = cash_job.parse_amount(a.opening, "--opening") if a.opening is not None else None
         result = cash_job.compute(
-            items, bank, account=a.account, start=a.start, end=a.end, opening_minor=opening, kinds=kinds_by_account,
-            rules=rules, tax=tax, fiscal_year_end=a.fiscal_year_end, statements=statements,
+            items,
+            bank,
+            account=a.account,
+            start=a.start,
+            end=a.end,
+            opening_minor=opening,
+            kinds=kinds_by_account,
+            rules=rules,
+            tax=tax,
+            fiscal_year_end=a.fiscal_year_end,
+            statements=statements,
         )
         folder = _folder(Path(a.books[0]), a.out, "cash")
     except (Refused, cash_job.CashError) as e:
@@ -732,8 +745,14 @@ def cash(args: list[str]) -> int:
         w = csv.writer(fh, lineterminator="\n")
         w.writerow(cash_job.COLUMNS)
         w.writerows(cash_job.rows_for_csv(result["rows"]))
-    full = {"format": cash_job.FORMAT, "summary": result["summary"], "notes": result["notes"], "notice": NOTICE,
-            "inputs": inputs, "answers": rows}
+    full = {
+        "format": cash_job.FORMAT,
+        "summary": result["summary"],
+        "notes": result["notes"],
+        "notice": NOTICE,
+        "inputs": inputs,
+        "answers": rows,
+    }
     (folder / "answers.json").write_text(json.dumps(full, indent=1) + "\n", encoding="utf-8")
     table.write_csv(
         folder / "lines.csv",
@@ -749,8 +768,10 @@ def cash(args: list[str]) -> int:
         print(result["summary"])
         for note in result["notes"]:
             print(f"Note: {note}.")
-        print(f"Answers: {folder} (answers.csv and answers.json: every period and measure; lines.csv: every line used; "
-              "receipts.jsonl: hash-chained)")
+        print(
+            f"Answers: {folder} (answers.csv and answers.json: every period and measure; lines.csv: every line used; "
+            "receipts.jsonl: hash-chained)"
+        )
         print(NOTICE)
     return 0 if result["all_tie"] else 1
 

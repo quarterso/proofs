@@ -33,7 +33,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "cash"
 ACCOUNT = "Operating Checking"
 NOTICE = "Prepared from files supplied by the seller. Not confirmed with the bank."
 BANNED = re.compile(r"\b(proves|seal|verified|QoE|audit|assurance|safe|fraud|observability)\b", re.IGNORECASE)
-EM_DASH = "—"
+EM_DASH = "\u2014"
 COLUMNS = ["period", "measure", "first", "second", "difference", "note", "state"]
 HAVE_INGEST = bool(os.environ.get("QUARTER_INGEST_BIN"))
 
@@ -200,7 +200,7 @@ class Week2Keys(CashCase):
 class Balances(CashCase):
     def rows(self, argv):
         out = self.tmpdir() / "out"
-        code, stdout, stderr = run_cash([*argv, "--out", str(out)])
+        code, _stdout, _stderr = run_cash([*argv, "--out", str(out)])
         return code, {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")}
 
     def test_every_answer_key_row_has_exactly_seven_csv_fields(self):
@@ -214,7 +214,7 @@ class Balances(CashCase):
 
     def test_bank_csv_with_opening_is_computed(self):
         argv, _ = scenario_args("s1-clean")
-        code, got = self.rows(argv)
+        _code, got = self.rows(argv)
         rolls = [r for (p, m), r in got.items() if m == "bank roll-forward" and re.fullmatch(r"\d{4}-\d{2}", p)]
         self.assertEqual(len(rolls), 3)
         self.assertEqual({r["state"] for r in rolls}, {"computed"})
@@ -223,7 +223,7 @@ class Balances(CashCase):
         argv, _ = scenario_args("s1-clean")
         at = argv.index("--opening")
         del argv[at : at + 2]
-        code, got = self.rows(argv)
+        _code, got = self.rows(argv)
         rolls = [r for (p, m), r in got.items() if m == "bank roll-forward"]
         self.assertEqual(len(rolls), 3)
         self.assertEqual({r["state"] for r in rolls}, {"not proved"})
@@ -234,7 +234,7 @@ class Balances(CashCase):
         shutil.copytree(FIXTURES / "s4-two-years", d)
         target = d / "bank" / "statement-2026-10.ofx"
         text = target.read_text(encoding="utf-8")
-        stripped = re.sub(r"<LEDGERBAL>.*?</LEDGERBAL>", "", text, flags=re.S)
+        stripped = re.sub(r"<LEDGERBAL>.*?</LEDGERBAL>", "", text, flags=re.DOTALL)
         self.assertNotEqual(stripped, text)
         target.write_text(stripped, encoding="utf-8")
         argv, _ = scenario_args("s4-two-years")

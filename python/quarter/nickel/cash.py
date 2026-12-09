@@ -17,7 +17,7 @@ Periods: every fiscal year the months touch, then the trailing 12 months ending 
 covered by the bank files gets the four measures; any other gets one `all measures` row, not proved, "N of 12 months".
 The tax return's lines are compared per fully covered fiscal year (return minus Quarter's figure).
 
-Bank lines are Quarter Files records (as books-bank reads them); books lines are Ingest's raw items. Amounts stay in
+Bank lines are Quarter Ingest records (as books-bank reads them); books lines are Ingest's raw items. Amounts stay in
 integer minor units. Standard library only, Python 3.9 or later.
 """
 
@@ -133,7 +133,13 @@ def kinds_from_accounts(text: str) -> dict:
         if name.upper() == "TOTAL":
             continue
         out[name] = (
-            "revenue" if typ in REVENUE_TYPES else "expense" if typ in EXPENSE_TYPES else "bank" if typ == "bank" else "other"
+            "revenue"
+            if typ in REVENUE_TYPES
+            else "expense"
+            if typ in EXPENSE_TYPES
+            else "bank"
+            if typ == "bank"
+            else "other"
         )
     if not out:
         raise CashError("--accounts: the Account List names no accounts")
@@ -161,7 +167,7 @@ def read_classify(text: str) -> list:
             continue
         kv = _KV.match(s)
         if not kv or cur is None:
-            raise CashError(f"--classify line {n}: {s!r} is not [[rule]], match = \"TEXT\" or class = \"CLASS\"")
+            raise CashError(f'--classify line {n}: {s!r} is not [[rule]], match = "TEXT" or class = "CLASS"')
         key, value = kv.group(1), re.sub(r"\\(.)", r"\1", kv.group(2))
         if key in cur:
             raise CashError(f"--classify line {n}: {key} given twice in one rule")
@@ -177,8 +183,10 @@ def _close(cur: dict, rules: list) -> None:
         raise CashError(f"--classify rule at line {at}: no match text")
     cls = cur.get("class")
     if cls not in DEPOSIT_CLASSES and cls not in WITHDRAWAL_CLASSES:
-        raise CashError(f"--classify rule at line {at}: class {cls!r} is not one of "
-                        f"{', '.join(sorted(set(DEPOSIT_CLASSES + WITHDRAWAL_CLASSES)))}")
+        raise CashError(
+            f"--classify rule at line {at}: class {cls!r} is not one of "
+            f"{', '.join(sorted(set(DEPOSIT_CLASSES + WITHDRAWAL_CLASSES)))}"
+        )
     rules.append((cur["match"], cls))
 
 
@@ -194,7 +202,9 @@ def read_tax(text: str) -> list:
         if (year, line) in seen:
             raise CashError(f"--tax row {n}: {line} for {year} is given twice")
         seen.add((year, line))
-        out.append({"fiscal_year": int(year), "line": line, "amount_minor": parse_amount(amount, f"--tax row {n} amount")})
+        out.append(
+            {"fiscal_year": int(year), "line": line, "amount_minor": parse_amount(amount, f"--tax row {n} amount")}
+        )
     return out
 
 
@@ -324,7 +334,7 @@ def compute(
     fiscal_year_end: int = 12,
     statements=(),
 ) -> dict:
-    """The proof of cash. bank_items are Quarter Files Records of the bank files, pooled; books_items are Ingest's items.
+    """The proof of cash. bank_items are Quarter Ingest records of the bank files, pooled; books_items are Ingest's items.
 
     statements are the `statements` entries of the bank files' Ingest header lines (closing_minor and coverage)."""
     first, last = _parse_month(start, "--from"), _parse_month(end, "--to")
@@ -376,8 +386,14 @@ def compute(
                 d["nonexp"] += -t.minor
         rec = by_where.get(t.where)
         lines.append(
-            {"file": getattr(rec, "file", t.where), "line": getattr(rec, "line", None), "date": t.day.isoformat(),
-             "amount_minor": t.minor, "month": _label(idx), "class_or_kind": cls}
+            {
+                "file": getattr(rec, "file", t.where),
+                "line": getattr(rec, "line", None),
+                "date": t.day.isoformat(),
+                "amount_minor": t.minor,
+                "month": _label(idx),
+                "class_or_kind": cls,
+            }
         )
 
     for b in sorted(books, key=lambda b: (b["day"], b["order"])):
@@ -398,8 +414,14 @@ def compute(
         else:
             continue
         lines.append(
-            {"file": b["file"], "line": b["line"], "date": b["day"].isoformat(), "amount_minor": b["minor"],
-             "month": _label(idx), "class_or_kind": kind}
+            {
+                "file": b["file"],
+                "line": b["line"],
+                "date": b["day"].isoformat(),
+                "amount_minor": b["minor"],
+                "month": _label(idx),
+                "class_or_kind": kind,
+            }
         )
 
     if bank_out or books_out:
@@ -443,11 +465,17 @@ def compute(
             return _blank(period, "bank roll-forward", NOT_COVERED)
         if stmt is not None:
             if opening is None:
-                return _blank(period, "bank roll-forward", "opening balance not known: no --opening and no earlier "
-                              "statement balance")
+                return _blank(
+                    period,
+                    "bank roll-forward",
+                    "opening balance not known: no --opening and no earlier statement balance",
+                )
             closing = opening + dep - wd
             return _two(
-                period, "bank roll-forward", closing, stmt,
+                period,
+                "bank roll-forward",
+                closing,
+                stmt,
                 f"opening {format_amount(opening)} deposits {format_amount(dep)} withdrawals {format_amount(wd)}; "
                 "second column is the statement's ledger balance",
             )
@@ -457,9 +485,13 @@ def compute(
             return _blank(period, "bank roll-forward", "no --opening, and an earlier month is not covered")
         closing = opening + dep - wd
         return {
-            "period": period, "measure": "bank roll-forward", "first": closing, "second": None, "difference": None,
+            "period": period,
+            "measure": "bank roll-forward",
+            "first": closing,
+            "second": None,
+            "difference": None,
             "note": f"opening {format_amount(opening)} deposits {format_amount(dep)} withdrawals "
-                    f"{format_amount(wd)}; no statement balance; closing computed from --opening",
+            f"{format_amount(wd)}; no statement balance; closing computed from --opening",
             "state": "computed",
         }
 
@@ -469,10 +501,24 @@ def compute(
         if not ok:
             rows += [_blank(period, name, NOT_COVERED) for name in ("receipts", "disbursements", "books cash")]
             return rows
-        rows.append(_two(period, "receipts", sums["dep"] - sums["nonrev"], sums["rev"],
-                         f"non-revenue deposits {format_amount(sums['nonrev'])}"))
-        rows.append(_two(period, "disbursements", sums["wd"] - sums["nonexp"], sums["exp"],
-                         f"non-expense withdrawals {format_amount(sums['nonexp'])}"))
+        rows.append(
+            _two(
+                period,
+                "receipts",
+                sums["dep"] - sums["nonrev"],
+                sums["rev"],
+                f"non-revenue deposits {format_amount(sums['nonrev'])}",
+            )
+        )
+        rows.append(
+            _two(
+                period,
+                "disbursements",
+                sums["wd"] - sums["nonexp"],
+                sums["exp"],
+                f"non-expense withdrawals {format_amount(sums['nonexp'])}",
+            )
+        )
         rows.append(_two(period, "books cash", sums["dep"] - sums["wd"], sums["bcash"], ""))
         return rows
 
@@ -497,8 +543,17 @@ def compute(
             o = data[months[0]]["open"]
             rows += measures(label, [data[m] for m in months], True, o, balances.get(months[-1]))
         else:
-            rows.append({"period": label, "measure": "all measures", "first": None, "second": None,
-                         "difference": None, "note": f"{len(have)} of 12 months", "state": "not proved"})
+            rows.append(
+                {
+                    "period": label,
+                    "measure": "all measures",
+                    "first": None,
+                    "second": None,
+                    "difference": None,
+                    "note": f"{len(have)} of 12 months",
+                    "state": "not proved",
+                }
+            )
 
     # The tax return.
     tax_rows_for: dict = {}
@@ -506,8 +561,7 @@ def compute(
         tax_rows_for.setdefault(t["fiscal_year"], {})[t["line"]] = t["amount_minor"]
     for fy in sorted(tax_rows_for):
         label = f"FY{fy}"
-        months, have, full = period_info.get(label) or (
-            _fy_months(fy, fye), [], False)
+        months, have, full = period_info.get(label) or (_fy_months(fy, fye), [], False)
         if label not in period_info:
             have = [m for m in months if m in covered and m in data]
             full = len(have) == 12
@@ -522,20 +576,58 @@ def compute(
                 continue
             ret = figures[line]
             if not full:
-                rows.append({"period": label, "measure": f"tax {line}", "first": None, "second": None,
-                             "difference": None, "note": f"{len(have)} of 12 months", "state": "not proved"})
+                rows.append(
+                    {
+                        "period": label,
+                        "measure": f"tax {line}",
+                        "first": None,
+                        "second": None,
+                        "difference": None,
+                        "note": f"{len(have)} of 12 months",
+                        "state": "not proved",
+                    }
+                )
             elif line == "gross_receipts":
-                rows.append(_two(label, "tax gross_receipts vs bank", ret, dep,
-                                 "first column is the return; second the year's revenue deposits"))
-                rows.append(_two(label, "tax gross_receipts vs books", ret, rev,
-                                 "first column is the return; second the year's books revenue"))
+                rows.append(
+                    _two(
+                        label,
+                        "tax gross_receipts vs bank",
+                        ret,
+                        dep,
+                        "first column is the return; second the year's revenue deposits",
+                    )
+                )
+                rows.append(
+                    _two(
+                        label,
+                        "tax gross_receipts vs books",
+                        ret,
+                        rev,
+                        "first column is the return; second the year's books revenue",
+                    )
+                )
             elif line == "total_deductions":
-                rows.append(_two(label, "tax total_deductions vs books", ret, exp,
-                                 "first column is the return; second the year's books expenses"))
+                rows.append(
+                    _two(
+                        label,
+                        "tax total_deductions vs books",
+                        ret,
+                        exp,
+                        "first column is the return; second the year's books expenses",
+                    )
+                )
             else:
-                rows.append({"period": label, "measure": f"tax {line}", "first": ret, "second": None,
-                             "difference": None, "note": "Quarter has no figure to compare with this line",
-                             "state": "not proved"})
+                rows.append(
+                    {
+                        "period": label,
+                        "measure": f"tax {line}",
+                        "first": ret,
+                        "second": None,
+                        "difference": None,
+                        "note": "Quarter has no figure to compare with this line",
+                        "state": "not proved",
+                    }
+                )
 
     return {
         "format": FORMAT,
@@ -548,14 +640,28 @@ def compute(
 
 
 def _blank(period: str, measure: str, note: str) -> dict:
-    return {"period": period, "measure": measure, "first": None, "second": None, "difference": None,
-            "note": note, "state": "not proved"}
+    return {
+        "period": period,
+        "measure": measure,
+        "first": None,
+        "second": None,
+        "difference": None,
+        "note": note,
+        "state": "not proved",
+    }
 
 
 def _two(period: str, measure: str, first: int, second: int, note: str) -> dict:
     diff = first - second
-    return {"period": period, "measure": measure, "first": first, "second": second, "difference": diff,
-            "note": note, "state": "ties" if diff == 0 else "differs"}
+    return {
+        "period": period,
+        "measure": measure,
+        "first": first,
+        "second": second,
+        "difference": diff,
+        "note": note,
+        "state": "ties" if diff == 0 else "differs",
+    }
 
 
 def _summary(account, start, end, first, last, monthly, periods, period_info, rows) -> str:
@@ -572,13 +678,16 @@ def _summary(account, start, end, first, last, monthly, periods, period_info, ro
     for label, _months in periods:
         if not label.startswith("FY"):
             continue
-        months, have, full = period_info[label]
+        _, have, full = period_info[label]
         year = label[2:]
         if not full:
             parts.append(f"fiscal year {year} not proved ({len(have)} of 12 months)")
         else:
-            states = [r["state"] for r in rows if r["period"] == label and r["measure"] in
-                      ("receipts", "disbursements", "books cash")]
+            states = [
+                r["state"]
+                for r in rows
+                if r["period"] == label and r["measure"] in ("receipts", "disbursements", "books cash")
+            ]
             parts.append(f"fiscal year {year} " + ("ties" if all(s == "ties" for s in states) else "differs"))
     for r in rows:
         if r["measure"].startswith("tax ") and r["state"] == "differs":
@@ -592,5 +701,7 @@ def rows_for_csv(rows: list) -> list:
     def amt(v):
         return "" if v is None else format_amount(v)
 
-    return [[r["period"], r["measure"], amt(r["first"]), amt(r["second"]), amt(r["difference"]), r["note"], r["state"]]
-            for r in rows]
+    return [
+        [r["period"], r["measure"], amt(r["first"]), amt(r["second"]), amt(r["difference"]), r["note"], r["state"]]
+        for r in rows
+    ]

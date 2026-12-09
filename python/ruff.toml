@@ -5,10 +5,12 @@ line-length = 120
 target-version = "py39"
 # Not linted or formatted here:
 #   money.py, bizdays.py  - stay byte-identical to the Quarter platform;
-#   files.py, tests/stand_in.py  - vendored from Quarter Ingest, never edited in place (see VENDORED.md).
+#   files.py, tests/stand_in.py  - vendored from Quarter Ingest, never edited in place (see VENDORED.md);
+#   tests/fixtures/cash/make.py  - copied byte for byte from quarterso/memory with the cash fixtures, never edited here.
 extend-exclude = [
     "quarter/bizdays.py",
     "quarter/money.py",
     "quarter/files.py",
     "tests/stand_in.py",
+    "tests/fixtures/cash/make.py",
 ]
