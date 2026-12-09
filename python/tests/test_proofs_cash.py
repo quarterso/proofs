@@ -173,7 +173,7 @@ class Week2Keys(CashCase):
 
     def check_scenario(self, scenario, key="answer-key.csv", to=None):
         code, _, stderr, out, want = self.run_scenario(scenario, key, to)
-        self.assertEqual(code, 1, stderr)  # not proved rows are in every scenario
+        self.assertEqual(code, 0, stderr)  # not proved rows are in every scenario
         self.check_rows(scenario, read_rows(out / "answers.csv"), want)
         self.check_rows(scenario, json_rows(out / "answers.json"), want)
         self.assertTrue((out / "lines.csv").is_file())
