@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>EX-20261212</MsgId><CreDtTm>2026-12-19T08:00:00Z</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>STMT-2026-12-12</Id>
+      <CreDtTm>2026-12-19T08:00:00Z</CreDtTm>
+      <FrToDt><FrDtTm>2026-12-12T00:00:00</FrDtTm><ToDtTm>2026-12-18T23:59:59</ToDtTm></FrToDt>
+      <Acct><Id><Othr><Id>7730012345</Id></Othr></Id><Ccy>USD</Ccy></Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="USD">6350.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-11</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="USD">7650.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-18</Dt></Dt>
+      </Bal>
+      <TxsSummry>
+        <TtlNtries>
+          <NbOfNtries>1</NbOfNtries><Sum>1300.00</Sum>
+          <TtlNetNtry><Amt>1300.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></TtlNetNtry>
+        </TtlNtries>
+      </TxsSummry>
+      <Ntry>
+        <NtryRef>E121201</NtryRef>
+        <Amt Ccy="USD">1300.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-15</Dt></BookgDt><ValDt><Dt>2026-12-15</Dt></ValDt>
+        <NtryDtls><TxDtls><RltdPties><Dbtr><Pty><Nm>CUSTOMER PAYMENT ACME</Nm></Pty></Dbtr></RltdPties></TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

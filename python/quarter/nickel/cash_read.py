@@ -21,6 +21,7 @@ class BankFile:
     kind: str  # "csv" or "statement"
     records: list = field(default_factory=list)  # bank-side Records only
     statements: list = field(default_factory=list)  # header entries: {closing_minor, coverage, ...}
+    tool_version: str = ""  # the Ingest tool_version in the header line of the read
 
 
 def read(path) -> tuple[BankFile, dict]:
@@ -41,4 +42,5 @@ def read(path) -> tuple[BankFile, dict]:
     statements = [s for s in head.get("statements") or [] if isinstance(s, dict)]
     is_statement = bool(statements) or any(r.kind != "csv" for r in got)
     bank = [r for r in got if r.side == "bank"]
-    return BankFile(str(path), "statement" if is_statement else "csv", bank, statements), head
+    version = str(head.get("tool_version") or "")
+    return BankFile(str(path), "statement" if is_statement else "csv", bank, statements, version), head

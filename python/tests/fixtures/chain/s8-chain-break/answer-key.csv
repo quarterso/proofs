@@ -1,0 +1,7 @@
+period,measure,first,second,difference,note,state
+2026-10,bank roll-forward,5325.00,5350.00,-25.00,opening 5000.00 deposits 900.00 withdrawals 575.00; second column is the last statement's closing balance (2026-10-31); statement 2026-10-16 opens 25.00 above statement 2026-10-15's closing,differs
+2026-10,receipts,900.00,900.00,0.00,non-revenue deposits 0.00,ties
+2026-10,disbursements,575.00,575.00,0.00,non-expense withdrawals 0.00,ties
+2026-10,books cash,325.00,325.00,0.00,,ties
+FY2026,all measures,,,,1 of 12 months; 2026-10 bank roll-forward differs by -25.00,not proved
+TTM 2026-10,all measures,,,,1 of 12 months; 2026-10 bank roll-forward differs by -25.00,not proved

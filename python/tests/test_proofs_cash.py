@@ -383,8 +383,11 @@ class Decisions(CashCase):
         self.assertEqual(june["state"], "not proved")
         self.assertIn("2026-05", june["note"])
         self.assertEqual(rows[("2026-07", "bank roll-forward")]["state"], "ties")
-        for key in (("FY2026", "all measures"), ("TTM 2026-12", "all measures"), ("FY2026", "tax gross_receipts")):
-            self.assertEqual((rows[key]["state"], rows[key]["note"]), ("not proved", "11 of 12 months"), key)
+        for key in (("FY2026", "all measures"), ("TTM 2026-12", "all measures")):
+            self.assertEqual(rows[key]["state"], "not proved", key)
+            self.assertTrue(rows[key]["note"].startswith("11 of 12 months"), key)
+        gross = rows[("FY2026", "tax gross_receipts")]
+        self.assertEqual((gross["state"], gross["note"]), ("not proved", "11 of 12 months"))
         self.assertEqual(rows[("FY2025", "bank roll-forward")]["state"], "ties")
         self.assertIn("fiscal year 2026 not proved (11 of 12 months)", text)
 

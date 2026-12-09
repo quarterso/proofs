@@ -11,5 +11,5 @@ period,measure,first,second,difference,note,state
 2026-12,receipts,2200.00,2200.00,0.00,non-revenue deposits 5000.00,ties
 2026-12,disbursements,574.25,574.25,0.00,non-expense withdrawals 250.00,ties
 2026-12,books cash,6375.75,6375.75,0.00,,ties
-FY2026,all measures,,,,3 of 12 months,not proved
-TTM 2026-12,all measures,,,,3 of 12 months,not proved
+FY2026,all measures,,,,3 of 12 months; 2026-11 receipts differs by 450.00; 2026-11 books cash differs by 450.00,not proved
+TTM 2026-12,all measures,,,,3 of 12 months; 2026-11 receipts differs by 450.00; 2026-11 books cash differs by 450.00,not proved

@@ -200,7 +200,7 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   books), disbursements (bank withdrawals that are expenses, against expenses in the books) and books cash (the bank's
   net change against the net change of `--account` in the books). Each fiscal year the months touch, and the trailing
   12 months ending `--to`, get the same four measures when all 12 months are covered by the bank files, and one
-  `all measures` row, `not proved`, naming the months present ("3 of 12 months") when they are not. A month is covered when a statement spans it whole or, for a bank CSV, when a line falls in it; a month with lines from both kinds of file is refused. `--tax` takes
+  `all measures` row, `not proved`, naming the months present and any month in it that differs ("3 of 12 months; 2026-11 receipts differs by 450.00") when they are not. A month is covered when a statement spans it whole, when daily or weekly statements chain through it (each opening equals the closing before it; a day with no statement is listed, not a gap), or, for a bank CSV, when a line falls in it; a month with lines from both kinds of file is refused. `--tax` takes
   `fiscal_year,line,amount` rows typed from the return (`gross_receipts`, `total_deductions`, and optionally
   `returns_allowances`, `cost_of_goods_sold`) and compares them with the year's figures, return minus Quarter's.
   Every account in the books is named by `--map FILE` (`account,kind`, kinds `bank`, `revenue`, `expense`, `other`) or
