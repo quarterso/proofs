@@ -19,7 +19,8 @@ HERE = Path(__file__).resolve().parent
 source = Path(sys.argv[1]).read_text(encoding="utf-8").split("\nfor make in")[0]
 namespace = {"__file__": str(HERE / "make-two-one-sided.py"), "__name__": "ledger_generator"}
 code = compile(source, "make-xero-ledger-fixtures.py", "exec")
-exec(code, namespace)  # noqa: S102 (a hand-run build script for invented fixtures)
+# A hand-run build script for invented fixtures: it runs Ingest's own generator source to reuse its Ledger class.
+exec(code, namespace)  # noqa: S102
 
 g, BANK, AR, RENT = namespace["Ledger"](), namespace["BANK"], namespace["AR"], namespace["RENT"]
 RP, SM, d = namespace["RP"], namespace["SM"], namespace["d"]
