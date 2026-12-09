@@ -1,0 +1,11 @@
+period,measure,first,second,difference,note,state
+2026-11,bank roll-forward,6500.00,,,opening 5000.00 deposits 2000.00 withdrawals 500.00; closing computed from statement 2026-11-28 to 2026-12-04: its opening plus its entries dated in the month,computed
+2026-11,receipts,2000.00,2000.00,0.00,non-revenue deposits 0.00,ties
+2026-11,disbursements,500.00,500.00,0.00,non-expense withdrawals 0.00,ties
+2026-11,books cash,1500.00,1500.00,0.00,,ties
+2026-12,bank roll-forward,7150.00,7150.00,0.00,opening 6500.00 deposits 1300.00 withdrawals 650.00; opening computed in 2026-11; second column is statement 2026-12-26 to 2026-12-31's closing balance,computed
+2026-12,receipts,1300.00,1300.00,0.00,non-revenue deposits 0.00,ties
+2026-12,disbursements,650.00,650.00,0.00,non-expense withdrawals 0.00,ties
+2026-12,books cash,650.00,650.00,0.00,,ties
+FY2026,all measures,,,,2 of 12 months,not proved
+TTM 2026-12,all measures,,,,2 of 12 months,not proved

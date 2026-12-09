@@ -1,0 +1,20 @@
+Example Cash Co.
+General Ledger
+
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Operating Checking,,,,,,,,
+,10/05/2026,Deposit,,Customer Payment Acme,,Sales,900.00,900.00
+,10/14/2026,Expense,,Rent Harbor Lane,,Rent,-500.00,400.00
+,10/22/2026,Expense,,Supplies Paper Lantern,,Supplies,-75.00,325.00
+Total for Operating Checking,,,,,,,$325.00,
+Sales,,,,,,,,
+,10/05/2026,Deposit,,Customer Payment Acme,,Operating Checking,-900.00,-900.00
+Total for Sales,,,,,,,-$900.00,
+Rent,,,,,,,,
+,10/14/2026,Expense,,Rent Harbor Lane,,Operating Checking,500.00,500.00
+Total for Rent,,,,,,,$500.00,
+Supplies,,,,,,,,
+,10/22/2026,Expense,,Supplies Paper Lantern,,Operating Checking,75.00,75.00
+Total for Supplies,,,,,,,$75.00,
+TOTAL,,,,,,,0.00,

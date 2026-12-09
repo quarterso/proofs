@@ -1,0 +1,16 @@
+period,measure,first,second,difference,note,state
+2026-11,bank roll-forward,6350.00,6350.00,0.00,opening 5000.00 deposits 2000.00 withdrawals 650.00; second column is the last statement's closing balance (2026-11-30); no statement on 2026-11-01 2026-11-07 2026-11-08 2026-11-14 2026-11-15 2026-11-21 2026-11-22 2026-11-28 2026-11-29,ties
+2026-11,receipts,2000.00,2000.00,0.00,non-revenue deposits 0.00,ties
+2026-11,disbursements,650.00,650.00,0.00,non-expense withdrawals 0.00,ties
+2026-11,books cash,1350.00,1350.00,0.00,,ties
+2026-12,bank roll-forward,7350.00,7310.00,40.00,opening 6350.00 deposits 1500.00 withdrawals 500.00; second column is the last statement's closing balance (2026-12-31); statement 2026-12-14 opens 40.00 below statement 2026-12-11's closing,differs
+2026-12,receipts,1500.00,1500.00,0.00,non-revenue deposits 0.00,ties
+2026-12,disbursements,500.00,500.00,0.00,non-expense withdrawals 0.00,ties
+2026-12,books cash,1000.00,1000.00,0.00,,ties
+2027-01,bank roll-forward,7810.00,7810.00,0.00,opening 7310.00 deposits 1000.00 withdrawals 500.00; second column is the last statement's closing balance (2027-01-29); confirmed by statement 2027-02-01's opening; no statement on 2027-01-02 2027-01-03 2027-01-09 2027-01-10 2027-01-16 2027-01-17 2027-01-23 2027-01-24 2027-01-30 2027-01-31,ties
+2027-01,receipts,1000.00,1000.00,0.00,non-revenue deposits 0.00,ties
+2027-01,disbursements,500.00,500.00,0.00,non-expense withdrawals 0.00,ties
+2027-01,books cash,500.00,500.00,0.00,,ties
+FY2026,all measures,,,,2 of 12 months,not proved
+FY2027,all measures,,,,1 of 12 months,not proved
+TTM 2027-01,all measures,,,,3 of 12 months,not proved
