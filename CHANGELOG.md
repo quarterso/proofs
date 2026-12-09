@@ -7,6 +7,14 @@ while the version is below 1.0.0 a minor version may change the public interface
 ## Unreleased
 
 - **cash: statement chains.** A month of daily BAI2 files or weekly camt.053 statements is now judged by chaining the statements on balances (a later opening equals the earlier closing), so a weekend with no file is not a gap. A break shows as `differs` naming both statements; the first or last days of a month with no statement are `not proved`; a month end inside a statement is `computed`. Needs an Ingest that reports `opening_minor`.
+- **Xero ledgers (General Ledger Detail).** `tie-out` (and the tie-out of `close`) reads Ingest's head line: every
+  account a one-sided transaction touches, the line's own account and every account its Related account names, is
+  `not_proved` with `one-sided transaction: row N` (all rows), never `tied`; its figures are still shown. `cash` uses
+  one-sided transactions as they stand (it measures the bank side) and lists their rows in its notes. `tie-out` no
+  longer reads two alike lines of one entry (an invoice with two revenue lines of one amount) as an entry posted twice.
+  `anomalies` and the cash counts are unchanged: two identical same-day payments are two entries and are reported as
+  duplicates, and split payments are counted once. Needs the Quarter Ingest release with the Xero ledger readers; the
+  pin (`ingest.lock`) moves with it. See `docs/xero-decisions.md`.
 - Reads through Quarter Ingest 0.3.10 (`ingest.lock`): each statement's opening balance beside its closing balance, and the Excel readers of 0.3.9. The contract and schema hash are unchanged.
 - `quarter-proofs --version` prints the release (`quarter-proofs 0.3.20`), so a fresh download can say what
   it is.

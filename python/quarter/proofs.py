@@ -35,7 +35,7 @@ from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
 from quarter.nickel import cash as cash_job
-from quarter.nickel import cash_read, table, webhooks
+from quarter.nickel import cash_read, ledger_head, table, webhooks
 from quarter.nickel import close as close_job
 from quarter.nickel import feed as feed_job
 from quarter.nickel import flux as flux_job
@@ -120,6 +120,17 @@ def _cited(got: list, name, names: list) -> list:
     return [{**r, "file": str(name)} if isinstance(r, dict) else dataclasses.replace(r, file=str(name)) for r in got]
 
 
+class _Items(list):
+    """The reader's raw records, carrying the header line of the read as `head` (a list of records from anywhere else
+    has none: _head_of gives {})."""
+
+    head: dict | None = None
+
+
+def _head_of(items) -> dict:
+    return getattr(items, "head", None) or {}
+
+
 def _run(path: Path, kind: str | None, accounts: str | None = None) -> tuple[list[dict], str]:
     """The reader's raw records for one file (as the readers print them), and the file's hash.
 
@@ -133,14 +144,16 @@ def _run(path: Path, kind: str | None, accounts: str | None = None) -> tuple[lis
         raise Refused(f"--accounts {accounts}: no such file")
     try:
         try:
-            _head, items = files.run(path, kind)
+            head, items = files.run(path, kind)
         except files.ReadRefused:
             if kind not in (None, "books"):
                 raise
-            _head, items = _with_accounts(path, accounts)
+            head, items = _with_accounts(path, accounts)
     except (files.ReadRefused, files.ContractUnknown, files.BinaryMissing) as e:
         raise Refused(f"{path.name}: {str(e).removeprefix('quarter-files: ')}") from None
-    return items, hashlib.sha256(data).hexdigest()
+    got = _Items(items)
+    got.head = head
+    return got, hashlib.sha256(data).hexdigest()
 
 
 # The start of Quarter Ingest's refusal of a ledger it reads only with its Account List (--accounts).
@@ -691,8 +704,10 @@ def cash(args: list[str]) -> int:
             raise Refused("name the account kinds with --map FILE or --accounts FILE")
         shas: list[str] = []
         items: list = []
+        sided: list = []
         for name in a.books:
             got, sha = _ledger(Path(name), a.accounts)
+            sided += ledger_head.one_sided(_head_of(got), Path(name).name)
             items += _cited(got, name, a.books)
             shas.append(sha)
         bank_files: list = []
@@ -734,6 +749,7 @@ def cash(args: list[str]) -> int:
             rules=rules,
             tax=tax,
             fiscal_year_end=a.fiscal_year_end,
+            one_sided=sided,
         )
         folder = _folder(Path(a.books[0]), a.out, "cash")
     except (Refused, cash_job.CashError) as e:
@@ -809,8 +825,10 @@ def tie_out(args: list[str]) -> int:
     try:
         items: list = []
         shas: list[str] = []
+        sided: list = []
         for name in a.books:
             got, sha = _ledger(Path(name), a.accounts)
+            sided += ledger_head.one_sided(_head_of(got), Path(name).name)
             items += _cited(got, name, a.books)
             shas.append(sha)
         closing, sha = _trial_balance(Path(a.trial_balance))
@@ -820,7 +838,7 @@ def tie_out(args: list[str]) -> int:
             opening, sha = _trial_balance(Path(a.opening))
             shas.append(sha)
         try:
-            result = tie_job.check(items, closing, opening, inputs={"files_sha256": shas})
+            result = tie_job.check(items, closing, opening, inputs={"files_sha256": shas}, one_sided=sided)
         except ValueError as e:
             raise Refused(str(e)) from None
         folder = _folder(Path(a.books[0]), a.out, "tie-out")
@@ -979,11 +997,13 @@ def close(args: list[str]) -> int:
         if not names:
             raise Refused(f"{source}: no files")
         found = []
+        sided: list = []
         for path in names:
             sha = hashlib.sha256(path.read_bytes()).hexdigest()
             try:
                 items, _ = _run(path, None, a.accounts)
                 found.append((path.name, sha, items, None))
+                sided += ledger_head.one_sided(_head_of(items), path.name)
             except Refused as e:
                 found.append((path.name, sha, None, str(e).removeprefix(f"{path.name}: ")))
     except Refused as e:
@@ -991,7 +1011,13 @@ def close(args: list[str]) -> int:
         return 2
 
     pack = close_job.run(
-        found, a.month, a.account, lambda items: [files.to_record(i) for i in items], days=a.days, gap=a.gap
+        found,
+        a.month,
+        a.account,
+        lambda items: [files.to_record(i) for i in items],
+        days=a.days,
+        gap=a.gap,
+        one_sided=sided,
     )
     folder.mkdir(parents=True, exist_ok=True)
     for c in pack["checks"]:

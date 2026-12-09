@@ -1,0 +1,12 @@
+# Xero ledgers in Proofs: decisions
+
+One line each, with the reason. Rules from the PM's spec (ingest-xero-ledger, point 5) and the PM's later answers.
+
+1. `tie-out` reads the head line of the Ingest read (`one_sided`) with its own small reader, `quarter/nickel/ledger_head.py`; `quarter/files.py` stays vendored and unedited. Reason: the vendor pin, and the head is where Ingest says what it could not pair.
+2. Every account a one-sided transaction touches (the line's own account and each account its Related account cell names, the code in front of the name removed: `120 - Accounts Receivable` is `Accounts Receivable`) is `not_proved` in `tie-out`, with `not proved (one-sided transaction: row N)` and every row when there are several (`row 8, row 9`; with more than one ledger file, `name.xlsx row 8`). Reason: the other side is not in the file, so no total of that account can be shown to tie.
+3. A `not_proved` account keeps its ledger total, trial balance line and difference in the answer; only its kind changes. An account that only a Related account names, and that neither the ledger nor the trial balance lists, still gets a `not_proved` answer with zero figures. Reason: nothing is hidden, and an account the file names is never silently absent.
+4. `counts` has a `not_proved` entry only when there is one, so every other tie-out result keeps its shape. `ties` is false when any account is `not_proved`. Reason: existing answers and tests do not move.
+5. `close` passes the same one-sided list to its tie-out, and counts `not_proved` accounts as to review. Reason: the pack must not call a Xero ledger clear that `tie-out` would not tie.
+6. `cash` uses one-sided transactions as they stand and adds a note listing their account, rows, source and date. Reason: the bank-account side is what it measures; the note keeps the gap visible.
+7. `cash` and `anomalies` count nothing differently for split and identical payments: cash counts each bank-account line once (100.00 against 60.00 + 40.00 is 100.00; two split payments are 150.00; two identical payments are both counted), and anomalies compares entries, which Ingest emits one per payment. Reason: the checks were already right on these fixtures; tests now say so.
+8. `tie-out` no longer treats alike lines of one entry as a copy of that entry (`duplicated_entry`). A copy needs lines of two different entry ids. Reason: a Xero invoice with two revenue lines of one amount is one entry; with a trial balance off by one line, the old rule explained the difference as an entry posted twice.

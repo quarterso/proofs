@@ -132,7 +132,11 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   to exactly what is left. Anything else is `differs`, with the unexplained amount shown whole. Two accounts off by
   equal and opposite amounts are named to each other, which points at one entry between them and explains nothing.
   A journal that was never posted to the ledger shows this way. Give `--opening` when the ledger does not start at
-  zero. Exit 1 unless every account ties.
+  zero. Exit 1 unless every account ties. On a Xero General Ledger Detail, a one-sided transaction (a line whose other
+  side is not in the file, listed in Ingest's head line) makes every account it touches, the line's own and each one its
+  Related account names, `not_proved (one-sided transaction: row N)` (every row, when there are several), never `tied`;
+  the account's figures are still shown. Two alike lines inside one entry (an invoice with two revenue lines of one
+  amount) are one entry, never a posted-twice copy.
 - **close**: `clear`, `review`, `not_run`. Is the month ready to close? Give it one folder holding the month's
   exports (general ledger, trial balance, bank statements, a processor's payouts and reconciliation reports) and it
   runs every check that applies: tie-out, books-bank, feed, flux, anomalies, payouts and gross-to-net. The pack it writes holds `index.csv` and `index.json` (each check's state, how many answers
@@ -208,7 +212,8 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   class a bank line by a case-insensitive piece of its description (`[[rule]] match = "TEXT" class = "CLASS"`);
   a class that does not fit the line's sign is refused. Every difference is shown with its amount; there is no
   tolerance. Writes `answers.csv`, `answers.json`, `lines.csv` (every bank and books line used) and a hash-chained
-  `receipts.jsonl`. Exit 0 when every measure ties, 1 when any differs or is not proved, 2 when refused. An OFX statement's
+  `receipts.jsonl`. A Xero one-sided transaction is used from the side that is in the file (the bank side is what cash
+  measures) and its rows are listed in the notes. Exit 0 when every measure ties, 1 when any differs or is not proved, 2 when refused. An OFX statement's
   closing balance is read from the header of the Quarter Ingest read when the statement covers one calendar month; a
   month opens at `--opening` or the previous statement's balance, and one without a balance is `not proved`. Every text output says:
   "Prepared from files supplied by the seller. Not confirmed with the bank. This is a reconciliation workpaper, not
