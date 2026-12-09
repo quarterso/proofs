@@ -13,6 +13,9 @@ Per month, four measures, each shown with both amounts and their difference (fir
   disbursements      bank withdrawals less withdrawals whose class is not expense, against expenses in the books.
   books cash         the bank's net change against the net change of the bank account in the books.
 
+A month no single statement covers whole is judged by chaining the account's daily or partial statements on balances
+(a later opening equals the earlier closing; see _chain_facts and docs/cash-decisions.md 14 to 21).
+
 A month is covered only by evidence: a statement whose header coverage spans it whole (even with no lines), or, for a
 bank CSV, at least one line dated in it. A month with lines from both a CSV and a statement file is refused. A CSV month
 with a known opening is `computed` (its opening is the month before's closing, statement or computed, or --opening).
@@ -284,6 +287,120 @@ def month_index(year: int, month: int) -> int:
     return year * 12 + month - 1
 
 
+# ----- statement chains: daily and partial statements into months -------------------------------------------------------
+
+
+def _is_minor(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def chain_statements(bank_files) -> list:
+    """The statements that can be chained, sorted by coverage: each has a stated opening and closing (Ingest's
+    `opening_minor`, BAI2 010 or camt.053 OPBD, and `closing_minor`) and a readable coverage, and is the only statement
+    of its file. Each is {from, through, open, close, file} (a BankFile). One without an opening (an OFX statement, or an
+    Ingest that does not report it) is left out, so a month it alone covers is judged as before."""
+    out = []
+    for bf in bank_files:
+        if bf.kind != "statement" or len(bf.statements) != 1:
+            continue
+        s = bf.statements[0]
+        cov = s.get("coverage")
+        if not isinstance(cov, dict) or not _is_minor(s.get("opening_minor")) or not _is_minor(s.get("closing_minor")):
+            continue
+        try:
+            start, through = date.fromisoformat(str(cov["from"])[:10]), date.fromisoformat(str(cov["through"])[:10])
+        except (KeyError, ValueError):
+            continue
+        if through < start:
+            continue
+        out.append(
+            {"from": start, "through": through, "open": s["opening_minor"], "close": s["closing_minor"], "file": bf}
+        )
+    out.sort(key=lambda s: (s["from"], s["through"], s["file"].name))
+    return out
+
+
+def _span(m: int) -> tuple:
+    first_day = date(m // 12, m % 12 + 1, 1)
+    return first_day, date.fromordinal(_first_of_next_month(first_day).toordinal() - 1)
+
+
+def _stmt_label(s: dict) -> str:
+    a, b = s["from"].isoformat(), s["through"].isoformat()
+    return f"statement {a}" if a == b else f"statement {a} to {b}"
+
+
+def _closing_label(s: dict) -> str:
+    if s["from"] == s["through"]:
+        return f"the last statement's closing balance ({s['through'].isoformat()})"
+    return f"{_stmt_label(s)}'s closing balance"
+
+
+def _chain_facts(m: int, chain: list):
+    """What the chained statements show about month m, or None when none of them touches it (or one covers it and more,
+    which judges it as before). Keys: hit (statements touching the month), first, last, before (the statement before the
+    first), end ('stated', 'confirmed', 'computed' or 'fail'), end_next, end_note, problems (mismatches and overlaps
+    in this month, as note text), mismatch (True when one is a balance mismatch), gaps (days with no statement)."""
+    f, l = _span(m)
+    hit = [s for s in chain if s["from"] <= l and s["through"] >= f]
+    if not hit or any(s["from"] < f and s["through"] > l for s in hit):
+        return None
+    at = {id(s): i for i, s in enumerate(chain)}
+    problems: list = []
+    mismatch = False
+    for i in range(1, len(chain)):
+        p, s = chain[i - 1], chain[i]
+        mp, ms = month_index(p["through"].year, p["through"].month), month_index(s["from"].year, s["from"].month)
+        # A pair belongs to the later statement's month, but one that crosses a month edge over days with no statement
+        # belongs to the earlier statement's month (its closing is what the later opening confirms).
+        owner = mp if ms > mp and p["through"] < _span(mp)[1] else ms
+        if owner != m:
+            continue
+        if s["from"] <= p["through"]:
+            problems.append(f"{_stmt_label(s)} and {_stmt_label(p)} cover the same days")
+            mismatch = True
+        elif s["open"] != p["close"]:
+            diff = s["open"] - p["close"]
+            problems.append(
+                f"{_stmt_label(s)} opens {format_amount(abs(diff))} {'above' if diff > 0 else 'below'} "
+                f"{_stmt_label(p)}'s closing"
+            )
+            mismatch = True
+    last = hit[-1]
+    nxt = chain[at[id(last)] + 1] if at[id(last)] + 1 < len(chain) else None
+    end, end_note = "stated", ""
+    if last["through"] > l:
+        end = "computed"
+    elif last["through"] < l:
+        if nxt is not None and nxt["open"] == last["close"] and nxt["from"] > last["through"]:
+            end = "confirmed"
+        elif nxt is not None:
+            end = "stated"  # its mismatch is named in the problems; the roll-forward differs
+        else:
+            end = "fail"
+            start_gap = date.fromordinal(last["through"].toordinal() + 1)
+            end_note = f"no statement covers {start_gap.isoformat()} to {l.isoformat()} at the end of the month"
+    gaps = []
+    day = f
+    while day <= l:
+        if not any(s["from"] <= day <= s["through"] for s in hit):
+            gaps.append(day.isoformat())
+        day = date.fromordinal(day.toordinal() + 1)
+    before = chain[at[id(hit[0])] - 1] if at[id(hit[0])] > 0 else None
+    return {
+        "hit": hit,
+        "first": hit[0],
+        "last": last,
+        "before": before,
+        "end": end,
+        "end_next": nxt,
+        "end_note": end_note,
+        "problems": problems,
+        "mismatch": mismatch,
+        "gaps": gaps,
+    }
+
+
 def _label(idx: int) -> str:
     return f"{idx // 12:04d}-{idx % 12 + 1:02d}"
 
@@ -492,6 +609,18 @@ def compute(
             idx = month_index(r.occurred_on.year, r.occurred_on.month)
             if idx in data:
                 (stmt_files if bf.kind == "statement" else csv_files).setdefault(idx, []).append(bf.name)
+    # Statement chains: a month no single statement covers whole, but the statements with stated openings and closings
+    # touch (daily BAI2, weekly camt.053), is judged by chaining them on balances (see _chain_facts).
+    chain = chain_statements(bank_files)
+    whole = {statement_month(s) for bf in bank_files if bf.kind == "statement" for s in bf.statements}
+    facts: dict = {}
+    for m in range(first, last + 1):
+        if m in whole or not chain:
+            continue
+        got = _chain_facts(m, chain)
+        if got is not None:
+            facts[m] = got
+            stmt_files.setdefault(m, []).extend(s["file"].name for s in got["hit"])
     for m in sorted(set(stmt_files) & set(csv_files)):
         raise CashError(
             f"month {_label(m)} has bank lines from a CSV ({', '.join(dict.fromkeys(csv_files[m]))}) and from a "
@@ -507,9 +636,12 @@ def compute(
     for m in range(first, last + 1):
         d = data[m]
         label = _label(m)
+        d["m"] = m
         d["src"] = "statement" if m in stmt_files else "csv" if m in csv_files else None
         d["stmt"] = balances.get(m) if d["src"] == "statement" else None
         d["open"], d["open_src"], d["root"], d["open_why"] = None, None, None, ""
+        fa = facts.get(m)
+        d["chain"] = fa
         if m == first:
             if opening_minor is not None:
                 d["open"], d["open_src"], d["root"] = opening_minor, "given", "--opening"
@@ -525,12 +657,41 @@ def compute(
             before = data[m - 1]
             if close_at[m - 1] is not None:
                 d["open"] = close_at[m - 1]
-                d["open_src"] = "statement" if before["src"] == "statement" else "computed"
-                d["root"] = f"the {_label(m - 1)} statement balance" if before["src"] == "statement" else before["root"]
+                stated = before["src"] == "statement" and not before.get("close_computed")
+                d["open_src"] = "statement" if stated else "computed"
+                d["root"] = f"the {_label(m - 1)} statement balance" if stated else before["root"]
+                d["computed_in"] = _label(m - 1)
             else:
                 d["open_why"] = f"opening balance not known: {close_why[m - 1]}"
+        if fa is not None and d["open"] is None:
+            # No earlier balance: a statement that starts on the month's first day, or one whose opening the statement
+            # before it confirms across the edge, states the opening.
+            one, prior = fa["first"], fa["before"]
+            if one["from"] == _span(m)[0] or (prior is not None and prior["close"] == one["open"]):
+                d["open"], d["open_src"], d["root"], d["open_why"] = one["open"], "statement", "", ""
+                d["root"] = f"{_stmt_label(one)}'s opening"
+            elif one["from"] > _span(m)[0]:
+                a, b = _span(m)[0], date.fromordinal(one["from"].toordinal() - 1)
+                d["edge_fail"] = f"no statement covers {a.isoformat()} to {b.isoformat()} at the start of the month"
         close_at[m], close_why[m] = None, ""
-        if d["src"] is None:
+        if fa is not None:
+            d["close_computed"] = False
+            if d.get("edge_fail") is None and fa["end"] == "fail":
+                d["edge_fail"] = fa["end_note"]
+            lst = fa["last"]
+            if d.get("edge_fail"):
+                close_why[m] = d["edge_fail"]
+                d["stmt_why"] = d["edge_fail"]
+            elif fa["end"] == "computed":
+                inside = [r for r in lst["file"].records if _span(m)[0] <= r.occurred_on <= _span(m)[1]]
+                close_at[m] = lst["open"] + sum(r.amount_minor for r in inside)
+                d["close_computed"] = True
+                d["close_value"] = close_at[m]
+                d["root"] = _stmt_label(lst)
+                d["stmt_why"] = f"closing computed from {_stmt_label(lst)}"
+            else:
+                close_at[m] = d["stmt"] = lst["close"]
+        elif d["src"] is None:
             close_why[m] = f"{label} is not covered by the bank files"
         elif d["src"] == "statement":
             close_at[m] = d["stmt"]
@@ -546,9 +707,11 @@ def compute(
         first_d, last_d = ds[0], ds[-1]
         dep, wd = sum(d["dep"] for d in ds), sum(d["wd"] for d in ds)
         measure = "bank roll-forward"
+        if len(ds) == 1 and first_d.get("chain") is not None:
+            return _chain_roll(period, first_d)
         if last_d["src"] == "statement":
             if last_d["stmt"] is None:
-                return _blank(period, measure, "statement balance not read")
+                return _blank(period, measure, last_d.get("stmt_why") or "statement balance not read")
             if first_d["open"] is None:
                 return _blank(period, measure, first_d["open_why"])
             if first_d["open_src"] == "computed" and len(ds) > 1:
@@ -577,8 +740,12 @@ def compute(
         }
 
     def measures(period: str, ds: list, ok: bool) -> list:
-        if not ok:
-            return [_blank(period, name, NOT_COVERED) for name in ("bank roll-forward", *OTHER_MEASURES)]
+        # A chain month whose first or last edge no statement shows is not proved in every measure, naming the edge.
+        why = [(d["m"], d["edge_fail"]) for d in ds if d.get("edge_fail")]
+        if not ok or why:
+            note = NOT_COVERED if not why else (why[0][1] if len(ds) == 1 else f"{_label(why[0][0])}: {why[0][1]}")
+            note = note if not why else f"{note}; {NOT_COVERED}"
+            return [_blank(period, name, note) for name in ("bank roll-forward", *OTHER_MEASURES)]
         sums = {k: sum(d[k] for d in ds) for k in ("dep", "wd", "nonrev", "nonexp", "rev", "exp", "bcash")}
         return [
             roll(period, ds),
@@ -716,6 +883,52 @@ def compute(
         "summary": _summary(account, start, end, first, last, monthly, periods, period_info, rows),
         "all_tie": all(r["state"] == "ties" for r in rows),
     }
+
+
+def _chain_roll(period: str, d: dict) -> dict:
+    """The bank roll-forward of a month judged by chaining its statements (see _chain_facts). Its closing is the last
+    statement's, confirmed by the next statement's opening when no statement covers the month's last days, or computed
+    from the statement that spans the month's end (its opening plus its entries dated in the month; never `ties`)."""
+    measure = "bank roll-forward"
+    if d["open"] is None:
+        return _blank(period, measure, d["open_why"])
+    fa, last = d["chain"], d["chain"]["last"]
+    opening = d["open"]
+    first = opening + d["dep"] - d["wd"]
+    parts = [
+        f"opening {format_amount(opening)} deposits {format_amount(d['dep'])} withdrawals {format_amount(d['wd'])}"
+    ]
+    if d["open_src"] == "computed":
+        parts.append(f"opening computed in {d['computed_in']}")
+    if fa["end"] == "computed":
+        parts.append(f"closing computed from {_stmt_label(last)}: its opening plus its entries dated in the month")
+        closing = d["close_value"]
+    else:
+        closing = last["close"]
+        parts.append(f"second column is {_closing_label(last)}")
+        if fa["end"] == "confirmed":
+            parts.append(f"confirmed by {_stmt_label(fa['end_next'])}'s opening")
+    if fa["problems"]:
+        parts += fa["problems"]
+    elif fa["gaps"]:
+        parts.append("no statement on " + " ".join(fa["gaps"]))
+    note = "; ".join(parts)
+    if fa["end"] == "computed" and first == closing:
+        return {
+            "period": period,
+            "measure": measure,
+            "first": first,
+            "second": None,
+            "difference": None,
+            "note": note,
+            "state": "differs" if fa["mismatch"] else "computed",
+        }
+    row = _two(period, measure, first, closing, note)
+    if row["state"] == "ties" and fa["mismatch"]:
+        row["state"] = "differs"
+    elif row["state"] == "ties" and d["open_src"] == "computed":
+        row["state"] = "computed"
+    return row
 
 
 def _blank(period: str, measure: str, note: str) -> dict:
