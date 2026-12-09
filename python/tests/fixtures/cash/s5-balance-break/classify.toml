@@ -1,0 +1,16 @@
+[[rule]]
+match = "OWNER CONTRIBUTION"
+class = "owner"
+
+[[rule]]
+match = "TRANSFER TO SAVINGS"
+class = "transfer"
+
+[[rule]]
+match = "LOAN PROCEEDS"
+class = "loan"
+
+[[rule]]
+match = "LOAN PAYMENT"
+class = "loan_payment"
+
