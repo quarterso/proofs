@@ -608,3 +608,37 @@ class Decisions(CashCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OptionalTaxLines(CashCase):
+    """returns_allowances and cost_of_goods_sold get no row of their own: shown in the notes, never in the exit code."""
+
+    def test_optional_tax_lines_leave_s4_rows_and_exit_code_unchanged_with_the_values_in_the_notes(self):
+        argv, _d = scenario_args("s4-two-years")
+        base = self.tmpdir() / "base"
+        code0, _out0, _err0 = run_cash([*argv, "--out", str(base)])
+        want = read_rows(base / "answers.csv")
+        at = argv.index("--tax")
+        tax = self.tmpdir() / "tax.csv"
+        original = Path(argv[at + 1]).read_text(encoding="utf-8")
+        tax.write_text(
+            original.rstrip("\n") + "\n2026,returns_allowances,120.00\n2026,cost_of_goods_sold,50.00\n",
+            encoding="utf-8",
+        )
+        argv[at + 1] = str(tax)
+        out = self.tmpdir() / "with"
+        code, _stdout, _stderr = run_cash([*argv, "--out", str(out)])
+        got = read_rows(out / "answers.csv")
+        self.assertEqual(code, code0)
+        self.assertEqual(len(got), len(want))
+        also = "return also states returns_allowances 120.00; return also states cost_of_goods_sold 50.00"
+        for g, w in zip(got, want):
+            with self.subTest(period=w["period"], measure=w["measure"]):
+                self.assertNotIn("returns_allowances", g["measure"])
+                self.assertNotIn("cost_of_goods_sold", g["measure"])
+                for col in ("period", "measure", "first", "second", "difference", "state"):
+                    self.assertEqual(g[col], w[col])
+                if g["period"] == "FY2026" and g["measure"].startswith("tax "):
+                    self.assertEqual(g["note"], f"{w['note']}; {also}" if w["note"] else also)
+                else:
+                    self.assertEqual(g["note"], w["note"])

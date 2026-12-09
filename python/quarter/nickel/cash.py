@@ -42,7 +42,9 @@ LINE_COLUMNS = ("file", "line", "date", "amount_minor", "month", "class_or_kind"
 KINDS = ("bank", "revenue", "expense", "other")
 DEPOSIT_CLASSES = ("revenue", "transfer", "loan", "owner", "refund_received", "other_in")
 WITHDRAWAL_CLASSES = ("expense", "transfer", "loan_payment", "owner_draw", "asset", "tax_payment", "other_out")
-TAX_LINES = ("gross_receipts", "total_deductions", "returns_allowances", "cost_of_goods_sold")
+MAIN_TAX_LINES = ("gross_receipts", "total_deductions")
+OPTIONAL_TAX_LINES = ("returns_allowances", "cost_of_goods_sold")
+TAX_LINES = MAIN_TAX_LINES + OPTIONAL_TAX_LINES
 MAX_MONTHS = 36
 
 REVENUE_TYPES = ("income", "other income")
@@ -622,6 +624,7 @@ def compute(
 
     # The tax return.
     tax_rows_for: dict = {}
+    extra_notes: list = []
     for t in tax or []:
         tax_rows_for.setdefault(t["fiscal_year"], {})[t["line"]] = t["amount_minor"]
     for fy in sorted(tax_rows_for):
@@ -636,7 +639,16 @@ def compute(
             dep = sum(d["dep"] - d["nonrev"] for d in ds)
             rev = sum(d["rev"] for d in ds)
             exp = sum(d["exp"] for d in ds)
-        for line in TAX_LINES:
+        # The optional lines get no row of their own: Quarter has no figure to compare them with. They are shown in the
+        # note of the year's tax rows (or in the run's notes when the year has no main tax line) and never change the
+        # exit code.
+        also = "; ".join(
+            f"return also states {line} {format_amount(figures[line])}"
+            for line in OPTIONAL_TAX_LINES
+            if line in figures
+        )
+        first_tax_row = len(rows)
+        for line in MAIN_TAX_LINES:
             if line not in figures:
                 continue
             ret = figures[line]
@@ -681,24 +693,18 @@ def compute(
                         "first column is the return; second the year's books expenses",
                     )
                 )
+        if also:
+            if len(rows) > first_tax_row:
+                for r in rows[first_tax_row:]:
+                    r["note"] = f"{r['note']}; {also}" if r["note"] else also
             else:
-                rows.append(
-                    {
-                        "period": label,
-                        "measure": f"tax {line}",
-                        "first": ret,
-                        "second": None,
-                        "difference": None,
-                        "note": "Quarter has no figure to compare with this line",
-                        "state": "not proved",
-                    }
-                )
+                extra_notes.append(f"{label}: {also}")
 
     return {
         "format": FORMAT,
         "rows": rows,
         "lines": lines,
-        "notes": notes,
+        "notes": notes + extra_notes,
         "summary": _summary(account, start, end, first, last, monthly, periods, period_info, rows),
         "all_tie": all(r["state"] == "ties" for r in rows),
     }
