@@ -610,6 +610,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
+@unittest.skipUnless(HAVE_INGEST, "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
 class OptionalTaxLines(CashCase):
     """returns_allowances and cost_of_goods_sold get no row of their own: shown in the notes, never in the exit code."""
 
@@ -644,6 +645,7 @@ class OptionalTaxLines(CashCase):
                     self.assertEqual(g["note"], w["note"])
 
 
+@unittest.skipUnless(HAVE_INGEST, "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
 class UndatedLines(CashCase):
     """A books line with no readable date in the bank account or a revenue or expense account is refused, naming the
     line; in an "other" account it is a note and the answers do not change. Quarter Ingest already refuses an undated
