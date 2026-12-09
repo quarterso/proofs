@@ -208,8 +208,9 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   class a bank line by a case-insensitive piece of its description (`[[rule]] match = "TEXT" class = "CLASS"`);
   a class that does not fit the line's sign is refused. Every difference is shown with its amount; there is no
   tolerance. Writes `answers.csv`, `answers.json`, `lines.csv` (every bank and books line used) and a hash-chained
-  `receipts.jsonl`. Exit 0 when every measure ties, 1 when any differs or is not proved, 2 when refused. OFX statement
-  balances are not read yet by Quarter Ingest 0.3.8, so an OFX roll-forward is `not proved`. Every text output says:
+  `receipts.jsonl`. Exit 0 when every measure ties, 1 when any differs or is not proved, 2 when refused. An OFX statement's
+  closing balance is read from the header of the Quarter Ingest read when the statement covers one calendar month; a
+  month opens at `--opening` or the previous statement's balance, and one without a balance is `not proved`. Every text output says:
   "Prepared from files supplied by the seller. Not confirmed with the bank. This is a reconciliation workpaper, not
   an opinion; the professional who runs it is responsible for its use."
 - **aging**: per currency `total_no_ledger`, `total_wrong_side`, `total_differs`, `total_offset` or `total_tied`,

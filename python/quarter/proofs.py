@@ -93,6 +93,19 @@ def _read(path: Path, kind: str | None) -> tuple[list, str]:
         raise Refused(f"{path.name}: {e}") from None
 
 
+def _read_with_header(path: Path) -> tuple[list, str, dict]:
+    """_read for the cash path: the records, the file's hash and Ingest's header line (statement balances)."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        raise Refused(f"{path}: no such file") from None
+    try:
+        head, got = files.read_with_header(path)
+    except (files.ReadRefused, files.ContractUnknown, files.BinaryMissing) as e:
+        raise Refused(f"{path.name}: {e}") from None
+    return got, hashlib.sha256(data).hexdigest(), head
+
+
 def _cited(got: list, name, names: list) -> list:
     """Records (or raw items) of one of several files, cited by the path as given when two of the files share a base
     name.
@@ -679,9 +692,11 @@ def cash(args: list[str]) -> int:
             items += _cited(got, name, a.books)
             shas.append(sha)
         bank: list = []
+        statements: list = []
         for name in a.bank:
-            got, sha = _read(Path(name), None)
+            got, sha, head = _read_with_header(Path(name))
             bank += [r for r in _cited(got, name, a.bank) if r.side == "bank"]
+            statements += [s for s in head.get("statements") or [] if isinstance(s, dict)]
             shas.append(sha)
         if a.map:
             text, sha = _text_file(a.map, "--map")
@@ -702,7 +717,7 @@ def cash(args: list[str]) -> int:
         opening = cash_job.parse_amount(a.opening, "--opening") if a.opening is not None else None
         result = cash_job.compute(
             items, bank, account=a.account, start=a.start, end=a.end, opening_minor=opening, kinds=kinds_by_account,
-            rules=rules, tax=tax, fiscal_year_end=a.fiscal_year_end,
+            rules=rules, tax=tax, fiscal_year_end=a.fiscal_year_end, statements=statements,
         )
         folder = _folder(Path(a.books[0]), a.out, "cash")
     except (Refused, cash_job.CashError) as e:

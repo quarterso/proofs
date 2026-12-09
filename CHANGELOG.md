@@ -10,8 +10,8 @@ while the version is below 1.0.0 a minor version may change the public interface
   --to YYYY-MM` reconciles the bank statements of one account to the books for each month, each fiscal year and the
   trailing 12 months (roll-forward, receipts, disbursements, books cash), and to the return's lines when you type
   them in with `--tax`. Writes `answers.csv`, `answers.json`, `lines.csv` and a hash-chained `receipts.jsonl`. Exit 1
-  when anything differs or is not proved. OFX statement balances are not read by Quarter Ingest 0.3.8, so an OFX
-  roll-forward is `not proved`. An example is in `examples/cash`.
+  when anything differs or is not proved. An OFX statement's closing balance is read from the header line of the
+  Quarter Ingest read when the statement covers one calendar month; a month without one is `not proved`. An example is in `examples/cash`.
 
 ## 0.3.19 (2026-12-07)
 

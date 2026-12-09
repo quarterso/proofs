@@ -7,10 +7,9 @@ the fixtures README); nothing here generates a key from Proofs.
 Week 1: every fixture input reads in the pinned Quarter Ingest (QUARTER_INGEST_BIN) with 0 refusals. Skipped when it is unset.
 Week 2: `cash` on each scenario equals its answer-key.csv (amounts in integer minor units, never float).
 
-Known gap (decided): Ingest 0.3.8 does not read OFX statement balances (LEDGERBAL). The s4 and s5 OFX roll-forward rows
-therefore cannot match their keys today. They are pinned as strict failures, not skipped and not marked expectedFailure:
-each must differ from the key, be `not proved`, and say "statement balance not read". When Ingest exposes the balances
-these tests FAIL on purpose, so someone flips the assertions and the keys take over.
+OFX statement balances: the header line of an Ingest read carries statements[].closing_minor and coverage (0.3.8).
+`cash` uses a closing balance only when the coverage is one calendar month; every key row, roll-forward included, must
+match exactly.
 """
 
 import contextlib
@@ -32,7 +31,6 @@ from quarter import files, proofs
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "cash"
 ACCOUNT = "Operating Checking"
-GAP_REASON = "Ingest does not read OFX statement balances yet"
 NOTICE = "Prepared from files supplied by the seller. Not confirmed with the bank."
 BANNED = re.compile(r"\b(proves|seal|verified|QoE|audit|assurance|safe|fraud|observability)\b", re.IGNORECASE)
 EM_DASH = "—"
@@ -98,14 +96,6 @@ def run_cash(argv):
     return code, out.getvalue(), err.getvalue()
 
 
-def is_gap_row(scenario, key_row):
-    """An OFX roll-forward row the key decides from a statement balance (state ties or differs)."""
-    return scenario.startswith(("s4", "s5")) and key_row["measure"] == "bank roll-forward" and key_row["state"] in (
-        "ties",
-        "differs",
-    )
-
-
 def json_rows(path):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if isinstance(data, dict):
@@ -144,33 +134,24 @@ class Week1Reads(CashCase):
                     self.fail(f"refused: {refused}")
                 self.assertGreater(len(items), 0)
 
-    def test_ofx_gives_bank_lines_and_no_statement_balance_today(self):
-        # PIN THE GAP. Quarter Ingest 0.3.8 reads only the OFX transaction lines (bank_line) and not LEDGERBAL.
-        # When Ingest exposes statement balances this test must FAIL, so the gap cannot silently change: flip the
-        # assertions, drop the "statement balance not read" expectations below, and let the answer keys take over.
-        def balance_keys(value, path=""):
-            hits = []
-            if isinstance(value, dict):
-                for k, v in value.items():
-                    here = f"{path}.{k}"
-                    if "balance" in k.lower() and v not in (None, "", 0):
-                        hits.append(here)
-                    hits += balance_keys(v, here)
-            elif isinstance(value, list):
-                for v in value:
-                    hits += balance_keys(v, path)
-            return hits
-
-        for path in sorted((FIXTURES / "s4-two-years" / "bank").glob("*.ofx")) + sorted(
+    def test_ofx_header_carries_each_statements_closing_balance_and_one_month_coverage(self):
+        # Pins what `cash` relies on: the header line of an Ingest read has statements[].closing_minor equal to the
+        # file's LEDGERBAL, and a coverage (from, through) of one calendar month.
+        paths = sorted((FIXTURES / "s4-two-years" / "bank").glob("*.ofx")) + sorted(
             (FIXTURES / "s5-balance-break" / "bank").glob("*.ofx")
-        ):
+        )
+        self.assertEqual(len(paths), 26)
+        for path in paths:
             with self.subTest(file=path.name):
-                _, items = files.run(path)
-                self.assertGreater(len(items), 0)
-                types = {i["record"].get("type") for i in items}
-                self.assertEqual(types, {"bank_line"}, GAP_REASON)
-                for item in items:
-                    self.assertEqual(balance_keys(item), [], GAP_REASON)
+                head, _items = files.run(path)
+                ledger = re.search(r"<LEDGERBAL>\s*<BALAMT>\s*([-0-9.]+)", path.read_text(encoding="utf-8"))
+                self.assertIsNotNone(ledger)
+                statements = head.get("statements")
+                self.assertEqual(len(statements), 1)
+                self.assertEqual(statements[0]["closing_minor"], minor(ledger.group(1)))
+                cover = statements[0]["coverage"]
+                self.assertEqual(cover["from"][8:], "01")
+                self.assertEqual(cover["from"][:7], path.stem[-7:])
 
 
 @unittest.skipUnless(HAVE_INGEST, "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
@@ -185,11 +166,7 @@ class Week2Keys(CashCase):
         self.assertEqual(len(got), len(want), "same number of rows")
         for i, (g, w) in enumerate(zip(got, want)):
             with self.subTest(row=i, period=w["period"], measure=w["measure"]):
-                if is_gap_row(scenario, w):
-                    continue  # pinned separately, strictly, in Week2IngestGap
                 self.assertEqual(g, w)
-        # Order and identity of every row, gap rows included (their amounts and state are pinned elsewhere).
-        self.assertEqual([(r["period"], r["measure"]) for r in got], [(r["period"], r["measure"]) for r in want])
 
     def check_scenario(self, scenario, key="answer-key.csv", to=None):
         code, _, stderr, out, want = self.run_scenario(scenario, key, to)
@@ -220,42 +197,59 @@ class Week2Keys(CashCase):
 
 
 @unittest.skipUnless(HAVE_INGEST, "set QUARTER_INGEST_BIN to the built quarter-ingest to run")
-class Week2IngestGap(CashCase):
-    """STRICT pin of the OFX roll-forward rows: Ingest does not read OFX statement balances yet.
-
-    These are not skipped and not expectedFailure. The row must differ from the key, be `not proved`, and carry the note
-    `statement balance not read`. The day a row starts matching its key (Ingest exposes LEDGERBAL), the test fails and the
-    keys are flipped on purpose.
-    """
-
-    def gap_rows(self, scenario, key="answer-key.csv", to=None):
-        argv, d = scenario_args(scenario, to)
+class Balances(CashCase):
+    def rows(self, argv):
         out = self.tmpdir() / "out"
-        run_cash([*argv, "--out", str(out)])
-        got = read_rows(out / "answers.csv")
-        by_id = {}
-        for r in got:
-            by_id.setdefault((r["period"], r["measure"]), r)
-        want = [w for w in read_rows(d / key) if is_gap_row(scenario, w)]
-        self.assertGreater(len(want), 0)
-        return [(w, by_id.get((w["period"], w["measure"]))) for w in want]
+        code, stdout, stderr = run_cash([*argv, "--out", str(out)])
+        return code, {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")}
 
-    def check_gap(self, scenario, key="answer-key.csv", to=None):
-        for want, got in self.gap_rows(scenario, key, to):
-            with self.subTest(reason=GAP_REASON, period=want["period"]):
-                self.assertIsNotNone(got, "the row is present")
-                self.assertNotEqual(got, want, "matches its key: Ingest now reads balances, flip this test")
-                self.assertEqual(got["state"], "not proved")
-                self.assertIn("statement balance not read", got["note"])
+    def test_every_answer_key_row_has_exactly_seven_csv_fields(self):
+        keys = sorted(FIXTURES.glob("*/answer-key*.csv"))
+        self.assertEqual(len(keys), 6)
+        for key in keys:
+            with open(key, newline="", encoding="utf-8") as fh:
+                for n, fields in enumerate(csv.reader(fh), start=1):
+                    with self.subTest(key=f"{key.parent.name}/{key.name}", row=n):
+                        self.assertEqual(len(fields), 7, fields)
 
-    def test_s4_ofx_roll_forward_rows_not_proved_because_ingest_does_not_read_ofx_statement_balances_yet(self):
-        self.check_gap("s4-two-years")
+    def test_bank_csv_with_opening_is_computed(self):
+        argv, _ = scenario_args("s1-clean")
+        code, got = self.rows(argv)
+        rolls = [r for (p, m), r in got.items() if m == "bank roll-forward" and re.fullmatch(r"\d{4}-\d{2}", p)]
+        self.assertEqual(len(rolls), 3)
+        self.assertEqual({r["state"] for r in rolls}, {"computed"})
 
-    def test_s4_to_2026_11_ofx_roll_forward_rows_not_proved_because_ingest_does_not_read_ofx_statement_balances_yet(self):
-        self.check_gap("s4-two-years", "answer-key-to-2026-11.csv", to="2026-11")
+    def test_bank_csv_without_opening_is_not_proved(self):
+        argv, _ = scenario_args("s1-clean")
+        at = argv.index("--opening")
+        del argv[at : at + 2]
+        code, got = self.rows(argv)
+        rolls = [r for (p, m), r in got.items() if m == "bank roll-forward"]
+        self.assertEqual(len(rolls), 3)
+        self.assertEqual({r["state"] for r in rolls}, {"not proved"})
+        self.assertTrue(all(r["first"] is None and r["second"] is None for r in rolls))
 
-    def test_s5_ofx_roll_forward_rows_not_proved_because_ingest_does_not_read_ofx_statement_balances_yet(self):
-        self.check_gap("s5-balance-break")
+    def test_an_ofx_statement_without_its_ledger_balance_is_not_proved_and_the_next_month_too(self):
+        d = self.tmpdir() / "s4"
+        shutil.copytree(FIXTURES / "s4-two-years", d)
+        target = d / "bank" / "statement-2026-10.ofx"
+        text = target.read_text(encoding="utf-8")
+        stripped = re.sub(r"<LEDGERBAL>.*?</LEDGERBAL>", "", text, flags=re.S)
+        self.assertNotEqual(stripped, text)
+        target.write_text(stripped, encoding="utf-8")
+        argv, _ = scenario_args("s4-two-years")
+        src = str(FIXTURES / "s4-two-years")
+        argv = [a.replace(src, str(d)) for a in argv]
+        code, got = self.rows(argv)
+        self.assertEqual(code, 1)
+        october = got[("2026-10", "bank roll-forward")]
+        self.assertEqual(october["state"], "not proved")
+        self.assertIn("statement balance not read", october["note"])
+        november = got[("2026-11", "bank roll-forward")]
+        self.assertEqual(november["state"], "not proved")
+        self.assertIsNone(november["first"])
+        self.assertEqual(got[("2026-09", "bank roll-forward")]["state"], "ties")
+        self.assertEqual(got[("2026-12", "bank roll-forward")]["state"], "ties")
 
 
 @unittest.skipUnless(HAVE_INGEST, "set QUARTER_INGEST_BIN to the built quarter-ingest to run")

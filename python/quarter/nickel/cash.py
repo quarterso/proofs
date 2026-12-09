@@ -5,9 +5,10 @@ Per month, four measures, each shown with both amounts and their difference (fir
 
   bank roll-forward  opening + deposits - withdrawals = closing, against the statement's closing balance where the
                      statement carries one (ties, differs). A bank CSV carries none: with --opening the closing is
-                     computed and nothing is tied (computed). Statement balances are not read by Quarter Ingest 0.3.8
-                     for OFX, so a statement file is never tied or computed here: not proved, "statement balance not
-                     read". statement_closings() is the one place to plug balances in when Ingest exposes them.
+                     computed and nothing is tied (computed). An OFX statement's closing balance comes from the header
+                     line of the Ingest read (statements[].closing_minor) when its coverage is one calendar month; the
+                     month opens at --opening (first month) or the previous month's statement closing, never from its
+                     own lines. A month without a usable statement balance is not proved, "statement balance not read".
   receipts           bank deposits less deposits whose class is not revenue, against revenue in the books.
   disbursements      bank withdrawals less withdrawals whose class is not expense, against expenses in the books.
   books cash         the bank's net change against the net change of the bank account in the books.
@@ -200,13 +201,38 @@ def read_tax(text: str) -> list:
 # ----- statement balances: the one place to plug them in ---------------------------------------------------------------
 
 
-def statement_closings(bank_items: list) -> dict:
-    """{month index: closing balance in minor units} from the statements' own balances.
+def _first_of_next_month(d: date) -> date:
+    return date(d.year + (d.month == 12), d.month % 12 + 1, 1)
 
-    Quarter Ingest 0.3.8 puts each OFX statement's closing balance in the header of its output, which the Files client
-    drops, so no record carries one: nothing is read here and every statement-file roll-forward is not proved. When a
-    record (or the client) carries a closing balance, return it here keyed by month_index(year, month)."""
-    return {}
+
+def statement_closings(statements) -> dict:
+    """{month index: closing balance in minor units} from the statements in the header line of each Ingest read.
+
+    A header entry is {closing_minor, coverage: {from, through}} (Ingest 0.3.8; `through` is the OFX DTEND, the first day
+    after the last day covered, or the last day itself). A closing balance is used only when the statement covers one
+    calendar month: `from` is its first day and `through` is its last day or the first day of the next month, so the
+    balance is the month's closing. Any other entry (several months, part of a month, no balance, no dates) gives
+    nothing, and so does a month two statements give different balances for."""
+    found: dict = {}
+    clash: set = set()
+    for s in statements or []:
+        closing = s.get("closing_minor") if isinstance(s, dict) else None
+        cov = s.get("coverage") if isinstance(s, dict) else None
+        if isinstance(closing, bool) or not isinstance(closing, int) or not isinstance(cov, dict):
+            continue
+        try:
+            start, through = date.fromisoformat(str(cov["from"])[:10]), date.fromisoformat(str(cov["through"])[:10])
+        except (KeyError, ValueError):
+            continue
+        following = _first_of_next_month(start)
+        last_day = date.fromordinal(following.toordinal() - 1)
+        if start.day != 1 or through not in (last_day, following):
+            continue
+        idx = month_index(start.year, start.month)
+        if idx in found and found[idx] != closing:
+            clash.add(idx)
+        found[idx] = closing
+    return {m: v for m, v in found.items() if m not in clash}
 
 
 def month_index(year: int, month: int) -> int:
@@ -296,8 +322,11 @@ def compute(
     rules=(),
     tax=None,
     fiscal_year_end: int = 12,
+    statements=(),
 ) -> dict:
-    """The proof of cash. bank_items are Quarter Files Records of the bank files, pooled; books_items are Ingest's items."""
+    """The proof of cash. bank_items are Quarter Files Records of the bank files, pooled; books_items are Ingest's items.
+
+    statements are the `statements` entries of the bank files' Ingest header lines (closing_minor and coverage)."""
     first, last = _parse_month(start, "--from"), _parse_month(end, "--to")
     if first > last:
         raise CashError(f"--from {start} is after --to {end}")
@@ -383,9 +412,7 @@ def compute(
         notes.append(f"{len(merged)} overlapping bank line(s) merged")
 
     csv_only = bool(bank_items) and all(getattr(r, "kind", None) == "csv" for r in bank_items)
-    if bank_items and not csv_only and opening_minor is not None:
-        notes.append("--opening is not used: statement files give their own balances")
-    balances = statement_closings(bank_items)
+    balances = statement_closings(statements)
 
     # Covered months: from the first to the last month holding a bank line (a quiet month between two is covered).
     present = sorted(m for m, d in data.items() if d["bank_lines"])
@@ -397,9 +424,14 @@ def compute(
         d = data[m]
         d["open"] = d["closing"] = None
         if m in covered:
-            opening = balances.get(m - 1)
-            if opening is None and csv_only:
+            # The opening is never derived from the month's own lines: --opening for the first month, then the
+            # previous month's statement closing (a CSV month chains from the closing computed from --opening).
+            if csv_only:
                 opening = opening_minor if m == first else prev_closing
+            else:
+                opening = opening_minor if m == first else balances.get(m - 1)
+                if opening is None and m == first:
+                    opening = balances.get(m - 1)
             d["open"] = opening
             if opening is not None:
                 d["closing"] = opening + d["dep"] - d["wd"]
@@ -411,7 +443,8 @@ def compute(
             return _blank(period, "bank roll-forward", NOT_COVERED)
         if stmt is not None:
             if opening is None:
-                return _blank(period, "bank roll-forward", "opening balance not known")
+                return _blank(period, "bank roll-forward", "opening balance not known: no --opening and no earlier "
+                              "statement balance")
             closing = opening + dep - wd
             return _two(
                 period, "bank roll-forward", closing, stmt,
