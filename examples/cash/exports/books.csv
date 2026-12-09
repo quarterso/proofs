@@ -1,0 +1,52 @@
+Example Cash Co.
+General Ledger
+2026-10 to 2026-12
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Amount,Balance
+Operating Checking,,,,,,,,
+,10/03/2026,Deposit,,Customer Payment Acme,,Sales,"1,200.00","1,200.00"
+,10/10/2026,Expense,,Rent Harbor Lane,,Rent,-500.00,700.00
+,10/15/2026,Deposit,,Owner Contribution,,Owner Contributions,"2,000.00","2,700.00"
+,10/20/2026,Deposit,,Customer Payment Blue,,Sales,800.00,"3,500.00"
+,10/25/2026,Expense,,Supplies Paper Lantern,,Supplies,-150.00,"3,350.00"
+,11/03/2026,Deposit,,Customer Payment Acme,,Sales,"1,500.00","4,850.00"
+,11/10/2026,Expense,,Rent Harbor Lane,,Rent,-500.00,"4,350.00"
+,11/12/2026,Expense,,Transfer To Savings,,Savings,"-1,000.00","3,350.00"
+,11/20/2026,Deposit,,Customer Payment Green,,Sales,700.00,"4,050.00"
+,11/26/2026,Expense,,Supplies Paper Lantern,,Supplies,-125.50,"3,924.50"
+,12/02/2026,Deposit,,Loan Proceeds River Bank,,Loan Payable,"5,000.00","8,924.50"
+,12/05/2026,Deposit,,Customer Payment Acme,,Sales,"1,300.00","10,224.50"
+,12/10/2026,Expense,,Rent Harbor Lane,,Rent,-500.00,"9,724.50"
+,12/15/2026,Expense,,Loan Payment River Bank,,Loan Payable,-250.00,"9,474.50"
+,12/22/2026,Deposit,,Customer Payment Blue,,Sales,900.00,"10,374.50"
+,12/28/2026,Expense,,Supplies Paper Lantern,,Supplies,-74.25,"10,300.25"
+Total for Operating Checking,,,,,,,"$10,300.25",
+Sales,,,,,,,,
+,10/03/2026,Deposit,,Customer Payment Acme,,Operating Checking,"-1,200.00","-1,200.00"
+,10/20/2026,Deposit,,Customer Payment Blue,,Operating Checking,-800.00,"-2,000.00"
+,11/03/2026,Deposit,,Customer Payment Acme,,Operating Checking,"-1,500.00","-3,500.00"
+,11/20/2026,Deposit,,Customer Payment Green,,Operating Checking,-700.00,"-4,200.00"
+,12/05/2026,Deposit,,Customer Payment Acme,,Operating Checking,"-1,300.00","-5,500.00"
+,12/22/2026,Deposit,,Customer Payment Blue,,Operating Checking,-900.00,"-6,400.00"
+Total for Sales,,,,,,,"-$6,400.00",
+Rent,,,,,,,,
+,10/10/2026,Expense,,Rent Harbor Lane,,Operating Checking,500.00,500.00
+,11/10/2026,Expense,,Rent Harbor Lane,,Operating Checking,500.00,"1,000.00"
+,12/10/2026,Expense,,Rent Harbor Lane,,Operating Checking,500.00,"1,500.00"
+Total for Rent,,,,,,,"$1,500.00",
+Supplies,,,,,,,,
+,10/25/2026,Expense,,Supplies Paper Lantern,,Operating Checking,150.00,150.00
+,11/26/2026,Expense,,Supplies Paper Lantern,,Operating Checking,125.50,275.50
+,12/28/2026,Expense,,Supplies Paper Lantern,,Operating Checking,74.25,349.75
+Total for Supplies,,,,,,,$349.75,
+Owner Contributions,,,,,,,,
+,10/15/2026,Deposit,,Owner Contribution,,Operating Checking,"-2,000.00","-2,000.00"
+Total for Owner Contributions,,,,,,,"-$2,000.00",
+Savings,,,,,,,,
+,11/12/2026,Expense,,Transfer To Savings,,Operating Checking,"1,000.00","1,000.00"
+Total for Savings,,,,,,,"$1,000.00",
+Loan Payable,,,,,,,,
+,12/02/2026,Deposit,,Loan Proceeds River Bank,,Operating Checking,"-5,000.00","-5,000.00"
+,12/15/2026,Expense,,Loan Payment River Bank,,Operating Checking,250.00,"-4,750.00"
+Total for Loan Payable,,,,,,,"-$4,750.00",
+TOTAL,,,,,,,0.00,

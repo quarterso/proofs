@@ -34,6 +34,8 @@ from quarter.nickel import aging as aging_job
 from quarter.nickel import anomalies as anomalies_job
 from quarter.nickel import ap as ap_job
 from quarter.nickel import books_bank as books_job
+from quarter.nickel import cash as cash_job
+from quarter.nickel import cash_read, table, webhooks
 from quarter.nickel import close as close_job
 from quarter.nickel import feed as feed_job
 from quarter.nickel import flux as flux_job
@@ -45,7 +47,6 @@ from quarter.nickel import recurring as recurring_job
 from quarter.nickel import review as review_job
 from quarter.nickel import schedule as schedule_job
 from quarter.nickel import spend as spend_job
-from quarter.nickel import table, webhooks
 from quarter.nickel import tie_out as tie_job
 from quarter.nickel import vendors as vendors_job
 
@@ -90,6 +91,19 @@ def _read(path: Path, kind: str | None) -> tuple[list, str]:
         return files.read(path, kind), hashlib.sha256(data).hexdigest()
     except (files.ReadRefused, files.ContractUnknown, files.BinaryMissing) as e:
         raise Refused(f"{path.name}: {e}") from None
+
+
+def _read_bank_file(path: Path) -> tuple[cash_read.BankFile, str]:
+    """A bank file of the cash path: its records, Ingest's header statements (balances, coverage) and the file's hash."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        raise Refused(f"{path}: no such file") from None
+    try:
+        bank, _head = cash_read.read(path)
+    except (files.ReadRefused, files.ContractUnknown, files.BinaryMissing) as e:
+        raise Refused(f"{path.name}: {e}") from None
+    return bank, hashlib.sha256(data).hexdigest()
 
 
 def _cited(got: list, name, names: list) -> list:
@@ -615,6 +629,162 @@ def _trial_balance(path: Path) -> tuple[list[dict], str]:
             "give the trial balance your books software writes"
         )
     return items, sha
+
+
+NOTICE = (
+    "Prepared from files supplied by the seller. Not confirmed with the bank. This is a reconciliation workpaper, "
+    "not an opinion; the professional who runs it is responsible for its use."
+)
+
+
+def _text_file(path: str, flag: str) -> tuple[str, str]:
+    """A small input file's text and hash, refused by name when it cannot be read."""
+    try:
+        data = Path(path).read_bytes()
+        return data.decode("utf-8-sig"), hashlib.sha256(data).hexdigest()
+    except FileNotFoundError:
+        raise Refused(f"{flag} {path}: no such file") from None
+    except (OSError, UnicodeDecodeError) as e:
+        raise Refused(f"{flag} {path}: cannot be read as text ({e.__class__.__name__})") from None
+
+
+def _cash_receipts(rows: list[dict], inputs: dict) -> list[dict]:
+    """One receipt per answer row, in order, each naming the hash of the one before."""
+    out, prev = [], None
+    for seq, row in enumerate(rows, start=1):
+        body = {"format": cash_job.FORMAT, "seq": seq, "answer": row, "inputs": inputs, "prev_receipt_sha256": prev}
+        prev = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        out.append({**body, "receipt_sha256": prev})
+    return out
+
+
+def cash(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="quarter proofs cash",
+        description="A month-by-month proof of cash: the bank statements against the books and, per year, against the "
+        "tax return. Every difference is shown with its amount; nothing is rounded or excused.",
+    )
+    parser.add_argument("books", nargs="+", help="general ledger exports (QuickBooks Online CSV, Xero .xlsx)")
+    parser.add_argument("--bank", nargs="+", required=True, metavar="FILE", help="the statements of the account")
+    parser.add_argument("--account", required=True, help="the books account that is this bank account")
+    parser.add_argument("--from", dest="start", required=True, metavar="YYYY-MM", help="first month under review")
+    parser.add_argument("--to", dest="end", required=True, metavar="YYYY-MM", help="last month (at most 36 months)")
+    parser.add_argument("--opening", help="the bank balance at the start of --from (a bank CSV carries none)")
+    kinds = parser.add_mutually_exclusive_group()
+    kinds.add_argument("--map", metavar="FILE", help="CSV of account,kind (bank, revenue, expense, other)")
+    kinds.add_argument("--accounts", metavar="FILE", help="the QuickBooks Online Account List export (CSV)")
+    parser.add_argument("--classify", metavar="FILE", help="TOML rules that class each bank line, first match wins")
+    parser.add_argument("--tax", metavar="FILE", help="CSV of fiscal_year,line,amount typed from the return")
+    parser.add_argument(
+        "--fiscal-year-end", type=int, default=12, metavar="MM", help="last month of the year (default 12)"
+    )
+    parser.add_argument(
+        "--out", help="a new or empty folder for the answers (default: cash next to the first books file)"
+    )
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON instead of the summary")
+    try:
+        a = parser.parse_args(args)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    try:
+        if not (a.map or a.accounts):
+            raise Refused("name the account kinds with --map FILE or --accounts FILE")
+        shas: list[str] = []
+        items: list = []
+        for name in a.books:
+            got, sha = _ledger(Path(name), a.accounts)
+            items += _cited(got, name, a.books)
+            shas.append(sha)
+        bank_files: list = []
+        for name in a.bank:
+            bank_file, sha = _read_bank_file(Path(name))
+            records = _cited(bank_file.records, name, a.bank)
+            bank_files.append(dataclasses.replace(bank_file, records=records))
+            shas.append(sha)
+        named: dict = {}
+        if a.map:
+            text, sha = _text_file(a.map, "--map")
+            kinds_by_account = cash_job.read_map(text)
+            named["map_sha256"] = sha
+        else:
+            text, sha = _text_file(a.accounts, "--accounts")
+            kinds_by_account = cash_job.kinds_from_accounts(text)
+            named["accounts_sha256"] = sha
+        shas.append(sha)
+        rules, tax = [], None
+        if a.classify:
+            text, sha = _text_file(a.classify, "--classify")
+            rules = cash_job.read_classify(text)
+            shas.append(sha)
+            named["classify_sha256"] = sha
+        if a.tax:
+            text, sha = _text_file(a.tax, "--tax")
+            tax = cash_job.read_tax(text)
+            shas.append(sha)
+            named["tax_sha256"] = sha
+        opening = cash_job.parse_amount(a.opening, "--opening") if a.opening is not None else None
+        result = cash_job.compute(
+            items,
+            bank_files,
+            account=a.account,
+            start=a.start,
+            end=a.end,
+            opening_minor=opening,
+            kinds=kinds_by_account,
+            rules=rules,
+            tax=tax,
+            fiscal_year_end=a.fiscal_year_end,
+        )
+        folder = _folder(Path(a.books[0]), a.out, "cash")
+    except (Refused, cash_job.CashError) as e:
+        print(f"quarter: {e}", file=sys.stderr)
+        return 2
+
+    rows = [dict(zip(cash_job.COLUMNS, r)) for r in cash_job.rows_for_csv(result["rows"])]
+    inputs = {
+        "files_sha256": shas,
+        **named,
+        "account": a.account,
+        "from": a.start,
+        "to": a.end,
+        "opening_minor": opening,
+        "fiscal_year_end": a.fiscal_year_end,
+    }
+    receipts = _cash_receipts(rows, inputs)
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "answers.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(cash_job.COLUMNS)
+        w.writerows(cash_job.rows_for_csv(result["rows"]))
+    full = {
+        "format": cash_job.FORMAT,
+        "summary": result["summary"],
+        "notes": result["notes"],
+        "notice": NOTICE,
+        "inputs": inputs,
+        "answers": rows,
+    }
+    (folder / "answers.json").write_text(json.dumps(full, indent=1) + "\n", encoding="utf-8")
+    table.write_csv(
+        folder / "lines.csv",
+        [{**x, "line": "" if x["line"] is None else x["line"]} for x in result["lines"]],
+        cash_job.LINE_COLUMNS,
+    )
+    (folder / "receipts.jsonl").write_text(
+        "".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in receipts), encoding="utf-8"
+    )
+    if a.json:
+        print(json.dumps(full, indent=1))
+    else:
+        print(result["summary"])
+        for note in result["notes"]:
+            print(f"Note: {note}.")
+        print(
+            f"Answers: {folder} (answers.csv and answers.json: every period and measure; lines.csv: every line used; "
+            "receipts.jsonl: hash-chained)"
+        )
+        print(NOTICE)
+    return 0 if result["all_tie"] else 1
 
 
 def tie_out(args: list[str]) -> int:
@@ -1641,6 +1811,7 @@ def main(args: list[str]) -> int:
         "ap-aging": ap_aging,
         "review": review,
         "after-close": after_close,
+        "cash": cash,
     }
     if not args or args[0] not in jobs:
         print(
@@ -1664,7 +1835,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]\n"
-            "       quarter proofs after-close CLOSED_TB LATER_TB [--out DIR] [--json]",
+            "       quarter proofs after-close CLOSED_TB LATER_TB [--out DIR] [--json]\n"
+            "       quarter proofs cash BOOKS... --bank FILE... --account NAME --from YYYY-MM --to YYYY-MM [--opening AMOUNT] [--map FILE | --accounts FILE] [--classify FILE] [--tax FILE] [--fiscal-year-end MM] [--out DIR] [--json]",
             file=sys.stderr,
         )
         return 2

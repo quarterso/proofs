@@ -1,0 +1,11 @@
+period,measure,first,second,difference,note,state
+2026-10,bank roll-forward,1400.00,1400.00,0.00,opening 1000.00 deposits 900.00 withdrawals 500.00; second column is the statement's ledger balance,ties
+2026-10,receipts,900.00,900.00,0.00,non-revenue deposits 0.00,ties
+2026-10,disbursements,500.00,500.00,0.00,non-expense withdrawals 0.00,ties
+2026-10,books cash,400.00,400.00,0.00,,ties
+2026-11,bank roll-forward,1850.00,1775.00,75.00,opening 1400.00 deposits 950.00 withdrawals 500.00; second column is the statement's ledger balance,differs
+2026-11,receipts,950.00,950.00,0.00,non-revenue deposits 0.00,ties
+2026-11,disbursements,500.00,500.00,0.00,non-expense withdrawals 0.00,ties
+2026-11,books cash,450.00,450.00,0.00,,ties
+FY2026,all measures,,,,2 of 12 months,not proved
+TTM 2026-11,all measures,,,,2 of 12 months,not proved

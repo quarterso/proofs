@@ -1,0 +1,107 @@
+period,measure,first,second,difference,note,state
+2025-01,bank roll-forward,1980.00,1980.00,0.00,opening 1000.00 deposits 1600.00 withdrawals 620.00; second column is the statement's ledger balance,ties
+2025-01,receipts,1600.00,1600.00,0.00,non-revenue deposits 0.00,ties
+2025-01,disbursements,620.00,620.00,0.00,non-expense withdrawals 0.00,ties
+2025-01,books cash,980.00,980.00,0.00,,ties
+2025-02,bank roll-forward,2975.00,2975.00,0.00,opening 1980.00 deposits 1615.00 withdrawals 620.00; second column is the statement's ledger balance,ties
+2025-02,receipts,1615.00,1615.00,0.00,non-revenue deposits 0.00,ties
+2025-02,disbursements,620.00,620.00,0.00,non-expense withdrawals 0.00,ties
+2025-02,books cash,995.00,995.00,0.00,,ties
+2025-03,bank roll-forward,6985.00,6985.00,0.00,opening 2975.00 deposits 4630.00 withdrawals 620.00; second column is the statement's ledger balance,ties
+2025-03,receipts,1630.00,1630.00,0.00,non-revenue deposits 3000.00,ties
+2025-03,disbursements,620.00,620.00,0.00,non-expense withdrawals 0.00,ties
+2025-03,books cash,4010.00,4010.00,0.00,,ties
+2025-04,bank roll-forward,8010.00,8010.00,0.00,opening 6985.00 deposits 1645.00 withdrawals 620.00; second column is the statement's ledger balance,ties
+2025-04,receipts,1645.00,1645.00,0.00,non-revenue deposits 0.00,ties
+2025-04,disbursements,620.00,620.00,0.00,non-expense withdrawals 0.00,ties
+2025-04,books cash,1025.00,1025.00,0.00,,ties
+2025-05,bank roll-forward,9050.00,9050.00,0.00,opening 8010.00 deposits 1660.00 withdrawals 620.00; second column is the statement's ledger balance,ties
+2025-05,receipts,1660.00,1660.00,0.00,non-revenue deposits 0.00,ties
+2025-05,disbursements,620.00,620.00,0.00,non-expense withdrawals 0.00,ties
+2025-05,books cash,1040.00,1040.00,0.00,,ties
+2025-06,bank roll-forward,20105.00,20105.00,0.00,opening 9050.00 deposits 11675.00 withdrawals 620.00; second column is the statement's ledger balance,ties
+2025-06,receipts,1675.00,1675.00,0.00,non-revenue deposits 10000.00,ties
+2025-06,disbursements,620.00,620.00,0.00,non-expense withdrawals 0.00,ties
+2025-06,books cash,11055.00,11055.00,0.00,,ties
+2025-07,bank roll-forward,20875.00,20875.00,0.00,opening 20105.00 deposits 1690.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2025-07,receipts,1690.00,1690.00,0.00,non-revenue deposits 0.00,ties
+2025-07,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2025-07,books cash,770.00,770.00,0.00,,ties
+2025-08,bank roll-forward,21660.00,21660.00,0.00,opening 20875.00 deposits 1705.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2025-08,receipts,1705.00,1705.00,0.00,non-revenue deposits 0.00,ties
+2025-08,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2025-08,books cash,785.00,785.00,0.00,,ties
+2025-09,bank roll-forward,22460.00,22460.00,0.00,opening 21660.00 deposits 1720.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2025-09,receipts,1720.00,1720.00,0.00,non-revenue deposits 0.00,ties
+2025-09,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2025-09,books cash,800.00,800.00,0.00,,ties
+2025-10,bank roll-forward,23275.00,23275.00,0.00,opening 22460.00 deposits 1735.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2025-10,receipts,1735.00,1735.00,0.00,non-revenue deposits 0.00,ties
+2025-10,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2025-10,books cash,815.00,815.00,0.00,,ties
+2025-11,bank roll-forward,24105.00,24105.00,0.00,opening 23275.00 deposits 1750.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2025-11,receipts,1750.00,1750.00,0.00,non-revenue deposits 0.00,ties
+2025-11,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2025-11,books cash,830.00,830.00,0.00,,ties
+2025-12,bank roll-forward,24950.00,24950.00,0.00,opening 24105.00 deposits 1765.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2025-12,receipts,1765.00,1765.00,0.00,non-revenue deposits 0.00,ties
+2025-12,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2025-12,books cash,845.00,845.00,0.00,,ties
+2026-01,bank roll-forward,25810.00,25810.00,0.00,opening 24950.00 deposits 1780.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-01,receipts,1780.00,1780.00,0.00,non-revenue deposits 0.00,ties
+2026-01,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-01,books cash,860.00,860.00,0.00,,ties
+2026-02,bank roll-forward,24685.00,24685.00,0.00,opening 25810.00 deposits 1795.00 withdrawals 2920.00; second column is the statement's ledger balance,ties
+2026-02,receipts,1795.00,1795.00,0.00,non-revenue deposits 0.00,ties
+2026-02,disbursements,620.00,620.00,0.00,non-expense withdrawals 2300.00,ties
+2026-02,books cash,-1125.00,-1125.00,0.00,,ties
+2026-03,bank roll-forward,25575.00,25575.00,0.00,opening 24685.00 deposits 1810.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-03,receipts,1810.00,1810.00,0.00,non-revenue deposits 0.00,ties
+2026-03,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-03,books cash,890.00,890.00,0.00,,ties
+2026-04,bank roll-forward,26480.00,26480.00,0.00,opening 25575.00 deposits 1825.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-04,receipts,1825.00,1825.00,0.00,non-revenue deposits 0.00,ties
+2026-04,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-04,books cash,905.00,905.00,0.00,,ties
+2026-05,bank roll-forward,27400.00,27400.00,0.00,opening 26480.00 deposits 1840.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-05,receipts,1840.00,1840.00,0.00,non-revenue deposits 0.00,ties
+2026-05,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-05,books cash,920.00,920.00,0.00,,ties
+2026-06,bank roll-forward,28335.00,28335.00,0.00,opening 27400.00 deposits 1855.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-06,receipts,1855.00,1855.00,0.00,non-revenue deposits 0.00,ties
+2026-06,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-06,books cash,935.00,935.00,0.00,,ties
+2026-07,bank roll-forward,29285.00,29285.00,0.00,opening 28335.00 deposits 1870.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-07,receipts,1870.00,1870.00,0.00,non-revenue deposits 0.00,ties
+2026-07,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-07,books cash,950.00,950.00,0.00,,ties
+2026-08,bank roll-forward,30250.00,30250.00,0.00,opening 29285.00 deposits 1885.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-08,receipts,1885.00,1885.00,0.00,non-revenue deposits 0.00,ties
+2026-08,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-08,books cash,965.00,965.00,0.00,,ties
+2026-09,bank roll-forward,31230.00,31230.00,0.00,opening 30250.00 deposits 1900.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-09,receipts,1900.00,1900.00,0.00,non-revenue deposits 0.00,ties
+2026-09,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-09,books cash,980.00,980.00,0.00,,ties
+2026-10,bank roll-forward,32225.00,32225.00,0.00,opening 31230.00 deposits 1915.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-10,receipts,1915.00,2915.00,-1000.00,non-revenue deposits 0.00,differs
+2026-10,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-10,books cash,995.00,1995.00,-1000.00,,differs
+2026-11,bank roll-forward,34235.00,34235.00,0.00,opening 32225.00 deposits 2930.00 withdrawals 920.00; second column is the statement's ledger balance,ties
+2026-11,receipts,2930.00,1930.00,1000.00,non-revenue deposits 0.00,differs
+2026-11,disbursements,620.00,620.00,0.00,non-expense withdrawals 300.00,ties
+2026-11,books cash,2010.00,1010.00,1000.00,,differs
+FY2025,bank roll-forward,24950.00,24950.00,0.00,opening 1000.00 deposits 33190.00 withdrawals 9240.00; second column is the statement's ledger balance,ties
+FY2025,receipts,20190.00,20190.00,0.00,non-revenue deposits 13000.00,ties
+FY2025,disbursements,7440.00,7440.00,0.00,non-expense withdrawals 1800.00,ties
+FY2025,books cash,23950.00,23950.00,0.00,,ties
+FY2026,all measures,,,,11 of 12 months,not proved
+TTM 2026-11,bank roll-forward,34235.00,34235.00,0.00,opening 24105.00 deposits 23170.00 withdrawals 13040.00; second column is the statement's ledger balance,ties
+TTM 2026-11,receipts,23170.00,23170.00,0.00,non-revenue deposits 0.00,ties
+TTM 2026-11,disbursements,7440.00,7440.00,0.00,non-expense withdrawals 5600.00,ties
+TTM 2026-11,books cash,10130.00,10130.00,0.00,,ties
+FY2025,tax gross_receipts vs bank,20190.00,20190.00,0.00,first column is the return; second the year's revenue deposits,ties
+FY2025,tax gross_receipts vs books,20190.00,20190.00,0.00,first column is the return; second the year's books revenue,ties
+FY2025,tax total_deductions vs books,7440.00,7440.00,0.00,first column is the return; second the year's books expenses,ties
+FY2026,tax gross_receipts,,,,11 of 12 months,not proved
+FY2026,tax total_deductions,,,,11 of 12 months,not proved

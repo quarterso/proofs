@@ -90,6 +90,9 @@ jobs:
             discover -s tests -p 'test_proofs_cli.py'
           python3 -I -W error::ResourceWarning -m unittest \
             discover -s tests -p 'test_proofs_webhooks.py'
+          set -o pipefail
+          python3 -I -W error::ResourceWarning -m unittest discover -s tests -p 'test_proofs_cash.py' 2>&1 | tee cash-tests.log
+          if grep -q 'skipped=' cash-tests.log; then echo "cash tests skipped: the pinned quarter-ingest was not used"; exit 1; fi
       - name: examples
         run: sh examples/run-all.sh
 

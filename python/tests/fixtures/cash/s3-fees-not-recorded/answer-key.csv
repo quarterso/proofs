@@ -1,0 +1,15 @@
+period,measure,first,second,difference,note,state
+2026-10,bank roll-forward,4291.40,,,opening 1000.00 deposits 3941.40 withdrawals 650.00; no statement balance; closing computed from --opening,computed
+2026-10,receipts,1941.40,2000.00,-58.60,non-revenue deposits 2000.00,differs
+2026-10,disbursements,650.00,650.00,0.00,non-expense withdrawals 0.00,ties
+2026-10,books cash,3291.40,3350.00,-58.60,,differs
+2026-11,bank roll-forward,4865.90,,,opening 4291.40 deposits 2200.00 withdrawals 1625.50; no statement balance; closing computed from --opening,computed
+2026-11,receipts,2200.00,2200.00,0.00,non-revenue deposits 0.00,ties
+2026-11,disbursements,625.50,625.50,0.00,non-expense withdrawals 1000.00,ties
+2026-11,books cash,574.50,574.50,0.00,,ties
+2026-12,bank roll-forward,11241.65,,,opening 4865.90 deposits 7200.00 withdrawals 824.25; no statement balance; closing computed from --opening,computed
+2026-12,receipts,2200.00,2200.00,0.00,non-revenue deposits 5000.00,ties
+2026-12,disbursements,574.25,574.25,0.00,non-expense withdrawals 250.00,ties
+2026-12,books cash,6375.75,6375.75,0.00,,ties
+FY2026,all measures,,,,3 of 12 months,not proved
+TTM 2026-12,all measures,,,,3 of 12 months,not proved
