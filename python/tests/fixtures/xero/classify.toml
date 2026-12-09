@@ -1,0 +1,3 @@
+[[rule]]
+match = "OWNER CONTRIBUTION"
+class = "owner"
