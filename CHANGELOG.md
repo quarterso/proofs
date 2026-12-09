@@ -6,12 +6,17 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.20 (2026-12-09)
+
 - **cash: a month-by-month proof of cash.** `quarter proofs cash BOOKS... --bank FILE... --account NAME --from YYYY-MM
   --to YYYY-MM` reconciles the bank statements of one account to the books for each month, each fiscal year and the
   trailing 12 months (roll-forward, receipts, disbursements, books cash), and to the return's lines when you type
   them in with `--tax`. Writes `answers.csv`, `answers.json`, `lines.csv` and a hash-chained `receipts.jsonl`. Exit 1
   when anything differs or is not proved. An OFX statement's closing balance is read from the header line of the
   Quarter Ingest read when the statement covers one calendar month; a month without one is `not proved`. A month is covered only by a statement that spans it or, for a CSV, a line in it. An example is in `examples/cash`.
+- Tested on five synthetic scenarios whose answers were written from the scenario, not from Proofs (bank CSV and
+  monthly OFX statements, two fiscal years, a month-end timing difference, a tax-return difference and a statement
+  balance break). Not yet run on a public demo company's ledger with a bank file.
 
 ## 0.3.19 (2026-12-07)
 
