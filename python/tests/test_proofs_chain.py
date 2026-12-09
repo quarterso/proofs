@@ -14,12 +14,14 @@ Keys: `cash` on each scenario equals its answer-key.csv (amounts in integer mino
 """
 
 import csv
+import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -27,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from test_proofs_cash import ACCOUNT, COLUMNS, minor, read_rows, run_cash  # noqa: F401
 
 from quarter import files
+from quarter.nickel import cash, cash_read
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "chain"
 HAVE_INGEST = bool(os.environ.get("QUARTER_INGEST_BIN"))
@@ -190,6 +193,401 @@ class Keys(ChainCase):
 
     def test_s9_month_edge(self):
         self.check_scenario("s9-month-edge")
+
+
+ACCT_ID = "7730012345"
+
+
+def units(minor_units):
+    """Integer minor units as 1234.56 (no float)."""
+    whole, cents = divmod(abs(minor_units), 100)
+    return f"{'-' if minor_units < 0 else ''}{whole}.{cents:02d}"
+
+
+def bai2_text(day, opening, entries, acct=ACCT_ID):
+    """A one-day BAI2 file written by hand: opening (010), closing (015), one 16 record per (description, minor)."""
+    closing = opening + sum(a for _, a in entries)
+    asof, made = day.strftime("%y%m%d"), (day + timedelta(days=1)).strftime("%y%m%d")
+    acc = [f"03,{acct},USD,010,{opening},,,015,{closing},,/"]
+    control = opening + closing
+    for i, (desc, a) in enumerate(entries, 1):
+        acc.append(f"16,{'165' if a > 0 else '475'},{abs(a)},0,BR{asof}{i:02d},,{desc}")
+        control += abs(a)
+    acc.append(f"49,{control},{len(acc) + 1}/")
+    group = [f"02,EXAMPLECO,123456780,1,{asof},,USD,2/", *acc]
+    group.append(f"98,{control},1,{len(group) + 1}/")
+    lines = [f"01,EXAMPLEBANK,EXAMPLECO,{made},0800,1,80,,2/", *group]
+    lines.append(f"99,{control},1,{len(lines) + 1}/")
+    return "\n".join(lines) + "\n"
+
+
+def camt_text(first, last, opening, entries):
+    """A camt.053 statement written by hand: FrToDt first..last, OPBD, CLBD, booked entries (day, description, minor)."""
+    closing = opening + sum(a for _, _, a in entries)
+    ntry = []
+    for i, (day, desc, a) in enumerate(entries, 1):
+        side = "CRDT" if a > 0 else "DBIT"
+        who = "Dbtr" if a > 0 else "Cdtr"
+        ntry.append(
+            f'<Ntry><NtryRef>E{first:%m%d}{i:02d}</NtryRef><Amt Ccy="USD">{units(abs(a))}</Amt>'
+            f"<CdtDbtInd>{side}</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>{day}</Dt></BookgDt>"
+            f"<ValDt><Dt>{day}</Dt></ValDt><NtryDtls><TxDtls><RltdPties><{who}><Pty><Nm>{desc}</Nm></Pty></{who}>"
+            f"</RltdPties></TxDtls></NtryDtls></Ntry>"
+        )
+    total = sum(abs(a) for _, _, a in entries)
+    net = closing - opening
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt>'
+        f"<GrpHdr><MsgId>EX-{first:%Y%m%d}</MsgId><CreDtTm>{last + timedelta(days=1)}T08:00:00Z</CreDtTm></GrpHdr>"
+        f"<Stmt><Id>STMT-{first}</Id><CreDtTm>{last + timedelta(days=1)}T08:00:00Z</CreDtTm>"
+        f"<FrToDt><FrDtTm>{first}T00:00:00</FrDtTm><ToDtTm>{last}T23:59:59</ToDtTm></FrToDt>"
+        f"<Acct><Id><Othr><Id>{ACCT_ID}</Id></Othr></Id><Ccy>USD</Ccy></Acct>"
+        f'<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">{units(opening)}</Amt>'
+        f"<CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>{first - timedelta(days=1)}</Dt></Dt></Bal>"
+        f'<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">{units(closing)}</Amt>'
+        f"<CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>{last}</Dt></Dt></Bal>"
+        f"<TxsSummry><TtlNtries><NbOfNtries>{len(entries)}</NbOfNtries><Sum>{units(total)}</Sum>"
+        f"<TtlNetNtry><Amt>{units(abs(net))}</Amt><CdtDbtInd>{'CRDT' if net >= 0 else 'DBIT'}</CdtDbtInd>"
+        f"</TtlNetNtry></TtlNtries></TxsSummry>{''.join(ntry)}</Stmt></BkToCstmrStmt></Document>\n"
+    )
+
+
+def ofx_text(start, end, closing, entries):
+    """An OFX statement written by hand (it never carries an opening balance): DTSTART..DTEND, LEDGERBAL, entries."""
+    trn = "".join(
+        f"<STMTTRN><TRNTYPE>{'CREDIT' if a > 0 else 'DEBIT'}</TRNTYPE><DTPOSTED>{day:%Y%m%d}</DTPOSTED>"
+        f"<TRNAMT>{units(a)}</TRNAMT><FITID>EX-{i:05d}</FITID><NAME>{desc}</NAME></STMTTRN>\n"
+        for i, (day, desc, a) in enumerate(entries, 1)
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
+        '<?OFX OFXHEADER="200" VERSION="220" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>\n'
+        "<OFX><SIGNONMSGSRSV1><SONRS><STATUS><CODE>0</CODE><SEVERITY>INFO</SEVERITY></STATUS>"
+        "<DTSERVER>20261201</DTSERVER><LANGUAGE>ENG</LANGUAGE></SONRS></SIGNONMSGSRSV1><BANKMSGSRSV1><STMTTRNRS>"
+        "<TRNUID>1</TRNUID><STATUS><CODE>0</CODE><SEVERITY>INFO</SEVERITY></STATUS><STMTRS><CURDEF>USD</CURDEF>"
+        f"<BANKACCTFROM><BANKID>EXAMPLEBANK</BANKID><ACCTID>{ACCT_ID}</ACCTID><ACCTTYPE>CHECKING</ACCTTYPE>"
+        f"</BANKACCTFROM><BANKTRANLIST><DTSTART>{start:%Y%m%d}</DTSTART><DTEND>{end:%Y%m%d}</DTEND>\n"
+        f"{trn}</BANKTRANLIST><LEDGERBAL><BALAMT>{units(closing)}</BALAMT><DTASOF>{end:%Y%m%d}</DTASOF></LEDGERBAL>"
+        "</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n"
+    )
+
+
+ACME = "CUSTOMER PAYMENT ACME"
+BLUE = "CUSTOMER PAYMENT BLUE"
+RENT = "RENT HARBOR LANE"
+PAPER = "SUPPLIES PAPER LANTERN"
+
+
+@unittest.skipUnless(HAVE_INGEST, SKIP_REASON)
+class Fixes(ChainCase):
+    """The spec owner's answers and the reviewer's findings (docs/cash-decisions.md 17 and 22 to 32). Each scenario is built
+    in a temp dir from hand-written statements; the books, map and classify files are copies of s6's, and only the
+    bank roll-forward rows are read here, with figures worked out by hand in each test."""
+
+    def scenario(self, bank):
+        d = self.tmpdir()
+        for name in ("books.csv", "map.csv", "classify.toml"):
+            shutil.copy(FIXTURES / "s6-daily-bai2" / name, d / name)
+        (d / "bank").mkdir()
+        for name, text in bank.items():
+            (d / "bank" / name).write_text(text, encoding="utf-8")
+        return d
+
+    def go(self, d, start, end, opening="5000.00", extra=()):
+        out = self.tmpdir() / "out"
+        argv = [
+            str(d / "books.csv"), "--account", ACCOUNT, "--map", str(d / "map.csv"),
+            "--classify", str(d / "classify.toml"), *(["--opening", opening] if opening else []),
+            "--bank", *sorted(str(p) for p in (d / "bank").iterdir()), "--from", start, "--to", end, *extra,
+            "--out", str(out),
+        ]  # fmt: skip
+        code, stdout, stderr = run_cash(argv)
+        rows = {}
+        if (out / "answers.csv").exists():
+            rows = {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")}
+        return code, stdout, stderr, rows, out
+
+    def roll(self, rows, period):
+        return rows[(period, "bank roll-forward")]
+
+    def day(self, text):
+        return date.fromisoformat(text)
+
+    # Q1: the days with no statement are always listed, after the break text
+
+    def test_q1_a_month_with_a_break_still_lists_its_days_with_no_statement_after_it(self):
+        d = FIXTURES / "s7-gaps"
+        out = self.tmpdir() / "out"
+        code, _o, err = run_cash([*scenario_args(d), "--out", str(out)])
+        self.assertEqual(code, 1, err)
+        note = {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")}[
+            ("2026-12", "bank roll-forward")
+        ]["note"]
+        self.assertEqual(note.count("no statement on 2026-12-05 2026-12-06"), 1)
+        self.assertLess(note.index("opens 40.00 below"), note.index("no statement on"))
+
+    # Q2: --opening starts the chain when the first statement does not start on the first day
+
+    def test_q2_the_first_statement_must_open_at_opening_or_the_roll_forward_differs_naming_both(self):
+        bank = {
+            "2026-11-02.bai": bai2_text(self.day("2026-11-02"), 500000, [(ACME, 120000)]),
+            "2026-11-03.bai": bai2_text(self.day("2026-11-03"), 620000, [(RENT, -50000)]),
+            "2026-11-30.bai": bai2_text(self.day("2026-11-30"), 570000, []),
+        }
+        d = self.scenario(bank)
+        _code, _o, err, rows, _out = self.go(d, "2026-11", "2026-11", opening="5000.00")
+        got = self.roll(rows, "2026-11")
+        self.assertEqual((got["first"], got["second"], got["state"]), (570000, 570000, "ties"), err)
+        self.assertIn("no statement on 2026-11-01 2026-11-04", got["note"])
+        # 5100.00 given: 5100 + 1200 - 500 = 5800 against the closing 5700; statement 2026-11-02 opens 100.00 below it.
+        _code, _o, err, rows, _out = self.go(d, "2026-11", "2026-11", opening="5100.00")
+        got = self.roll(rows, "2026-11")
+        self.assertEqual(
+            (got["first"], got["second"], got["difference"], got["state"]), (580000, 570000, 10000, "differs")
+        )
+        self.assertIn("statement 2026-11-02 opens 100.00 below --opening", got["note"])
+        self.assertIn("no statement on 2026-11-01 2026-11-04", got["note"])
+
+    # Q3: a computed closing that disagrees with the month's roll-forward differs, the computed figure second
+
+    def edge_files(self):
+        return {
+            "a.camt053.xml": camt_text(self.day("2026-11-01"), self.day("2026-11-24"), 500000, [(self.day("2026-11-05"), ACME, 100000)]),
+            "b.camt053.xml": camt_text(
+                self.day("2026-11-25"), self.day("2026-12-03"), 600000,
+                [(self.day("2026-11-28"), BLUE, 50000), (self.day("2026-12-02"), PAPER, -20000)],
+            ),
+            "c.camt053.xml": camt_text(self.day("2026-12-04"), self.day("2026-12-31"), 630000, [(self.day("2026-12-20"), RENT, -10000)]),
+        }  # fmt: skip
+
+    def test_q3_a_computed_closing_that_disagrees_differs_with_the_figure_in_the_second_column(self):
+        d = self.scenario(self.edge_files())
+        # 5000 + 1000 + 500 = 6500 against statement b's opening 6000 plus its 500 dated in November: ties as computed.
+        _c, _o, err, rows, _out = self.go(d, "2026-11", "2026-11", opening="5000.00")
+        got = self.roll(rows, "2026-11")
+        self.assertEqual((got["first"], got["second"], got["state"]), (650000, None, "computed"), err)
+        # 5100.00 given: 5100 + 1500 = 6600 against the computed 6500: differs by 100.00, the computed 6500.00 second.
+        _c, _o, err, rows, _out = self.go(d, "2026-11", "2026-11", opening="5100.00")
+        got = self.roll(rows, "2026-11")
+        self.assertEqual((got["first"], got["second"], got["difference"]), (660000, 650000, 10000), err)
+        self.assertEqual(got["state"], "differs")
+        self.assertIn("closing computed from statement 2026-11-25 to 2026-12-03", got["note"])
+
+    # F2: a month whose first statement started before it never takes that statement's opening as its own
+
+    def test_f2_s9_december_alone_opens_at_the_edge_statements_opening_plus_its_entries_before_the_month(self):
+        d = FIXTURES / "s9-month-edge"
+        argv = scenario_args(d)
+        at = argv.index("--opening")
+        del argv[at : at + 2]
+        at = argv.index("--from")
+        argv[at + 1] = argv[at + 3] = "2026-12"
+        out = self.tmpdir() / "out"
+        _code, _o, err = run_cash([*argv, "--out", str(out)])
+        got = {(r["period"], r["measure"]): r for r in read_rows(out / "answers.csv")}[("2026-12", "bank roll-forward")]
+        # statement 2026-11-28 opens at 5700.00; 800.00 dated 29 November comes before December: the month opens 6500.00.
+        self.assertEqual((got["first"], got["second"], got["state"]), (715000, 715000, "computed"), err)
+        self.assertIn("opening 6500.00", got["note"])
+        self.assertIn("opening computed from statement 2026-11-28 to 2026-12-04", got["note"])
+
+    def test_f2_a_statement_over_two_months_never_ties_the_second_month_and_computes_the_first(self):
+        files = {
+            "c1.camt053.xml": camt_text(self.day("2026-11-01"), self.day("2026-11-10"), 500000, [(self.day("2026-11-05"), ACME, 100000)]),
+            "c2.camt053.xml": camt_text(
+                self.day("2026-11-11"), self.day("2026-12-10"), 600000,
+                [(self.day("2026-11-15"), RENT, -50000), (self.day("2026-12-05"), ACME, 90000)],
+            ),
+            "c3.camt053.xml": camt_text(self.day("2026-12-11"), self.day("2026-12-31"), 640000, [(self.day("2026-12-20"), RENT, -10000)]),
+        }  # fmt: skip
+        d = self.scenario(files)
+        # December alone: 6000 - 500 (15 Nov) = 5500 opens it, 5500 + 900 - 100 = 6300 = the last closing: computed.
+        _c, _o, err, rows, _out = self.go(d, "2026-12", "2026-12", opening=None)
+        got = self.roll(rows, "2026-12")
+        self.assertEqual((got["first"], got["second"], got["state"]), (630000, 630000, "computed"), err)
+        self.assertIn("opening computed from statement 2026-11-11 to 2026-12-10", got["note"])
+        # November ends inside statement c2: 6000 + (-500) = 5500; 5000 + 1000 - 500 = 5500.
+        _c, _o, err, rows, _out = self.go(d, "2026-11", "2026-12")
+        self.assertEqual(
+            (self.roll(rows, "2026-11")["first"], self.roll(rows, "2026-11")["state"]), (550000, "computed")
+        )
+        self.assertEqual(self.roll(rows, "2026-12")["state"], "computed")
+
+    # F3: a missing file across a month end leaves the earlier month's end edge not proved
+
+    def test_f3_a_missing_file_across_a_month_end_is_not_proved_naming_the_break_never_differs_by_nothing(self):
+        bank = {
+            "2026-11-27.bai": bai2_text(self.day("2026-11-27"), 500000, []),
+            "2026-12-01.bai": bai2_text(self.day("2026-12-01"), 570000, []),
+            "2026-12-31.bai": bai2_text(self.day("2026-12-31"), 570000, []),
+        }
+        d = self.scenario(bank)
+        _c, _o, _err, rows, _out = self.go(d, "2026-11", "2026-12")
+        for measure in ("bank roll-forward", "receipts", "disbursements", "books cash"):
+            got = rows[("2026-11", measure)]
+            self.assertEqual(
+                (got["state"], got["first"], got["second"], got["difference"]), ("not proved", None, None, None)
+            )
+        note = self.roll(rows, "2026-11")["note"]
+        self.assertIn("no statement covers 2026-11-28 to 2026-11-30 at the end of the month", note)
+        self.assertIn("statement 2026-12-01 opens 700.00 above statement 2026-11-27's closing", note)
+        # December starts on its first day with a stated opening, 5700.00, and ties.
+        december = self.roll(rows, "2026-12")
+        self.assertEqual((december["first"], december["second"], december["state"]), (570000, 570000, "ties"))
+
+    # F4: a break at the month's first link is named, whatever the earlier closing came from
+
+    def test_f4_a_break_after_an_ofx_statement_balance_is_named(self):
+        bank = {
+            "statement-2026-10.ofx": ofx_text(self.day("2026-10-01"), self.day("2026-11-01"), 500000, [(self.day("2026-10-06"), ACME, 90000)]),
+            "2026-11-01.bai": bai2_text(self.day("2026-11-01"), 504000, []),
+            "2026-11-30.bai": bai2_text(self.day("2026-11-30"), 504000, []),
+        }  # fmt: skip
+        d = self.scenario(bank)
+        _c, _o, err, rows, _out = self.go(d, "2026-11", "2026-11", opening=None)
+        got = self.roll(rows, "2026-11")
+        self.assertEqual(
+            (got["first"], got["second"], got["difference"], got["state"]), (500000, 504000, -4000, "differs"), err
+        )
+        self.assertIn("statement 2026-11-01 opens 40.00 above the 2026-10 statement balance", got["note"])
+
+    def test_f4_a_break_after_the_month_before_names_its_last_statement(self):
+        bank = {
+            "2026-10-30.bai": bai2_text(self.day("2026-10-30"), 500000, []),
+            "2026-10-31.bai": bai2_text(self.day("2026-10-31"), 500000, []),
+            "2026-11-01.bai": bai2_text(self.day("2026-11-01"), 503000, []),
+            "2026-11-30.bai": bai2_text(self.day("2026-11-30"), 503000, []),
+        }
+        d = self.scenario(bank)
+        _c, _o, err, rows, _out = self.go(d, "2026-10", "2026-11")
+        got = self.roll(rows, "2026-11")
+        self.assertEqual((got["difference"], got["state"]), (-3000, "differs"), err)
+        self.assertIn("statement 2026-11-01 opens 30.00 above statement 2026-10-31's closing", got["note"])
+
+    # F5: no opening read: a partial statement covers no month, and the receipts inputs record the Ingest version
+
+    def test_f5_a_partial_ofx_month_is_not_proved_on_every_measure_and_the_versions_are_recorded(self):
+        path = "statement-2026-11-first-half.ofx"
+        d = self.scenario(
+            {
+                path: ofx_text(
+                    self.day("2026-11-01"), self.day("2026-11-16"), 560000, [(self.day("2026-11-03"), ACME, 120000)]
+                )
+            }
+        )
+        code, _o, err, rows, out = self.go(d, "2026-11", "2026-11")
+        self.assertEqual(code, 1, err)
+        for measure in ("bank roll-forward", "receipts", "disbursements", "books cash"):
+            got = rows[("2026-11", measure)]
+            self.assertEqual((got["state"], got["note"]), ("not proved", cash.NOT_COVERED), measure)
+        full = json.loads((out / "answers.json").read_text(encoding="utf-8"))
+        self.assertTrue(any(n.startswith("statement opening not read in ") for n in full["notes"]), full["notes"])
+        head, _items = files.run(d / "bank" / path)
+        self.assertEqual(
+            full["inputs"]["bank_ingest_versions"],
+            [{"file": str(d / "bank" / path), "tool_version": head["tool_version"]}],
+        )
+        first_receipt = json.loads((out / "receipts.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        self.assertEqual(first_receipt["inputs"]["bank_ingest_versions"], full["inputs"]["bank_ingest_versions"])
+
+    def test_f5_a_balance_read_without_its_opening_says_so(self):
+        whole = {"coverage": {"from": "2026-11-01", "through": "2026-11-30"}, "closing_minor": 560000}
+        one = cash_read.BankFile("a.ofx", "statement", [], [whole])
+        self.assertEqual(cash._no_balance_why(self.month(2026, 11), [one]), "statement opening not read")
+        none = cash_read.BankFile("b.ofx", "statement", [], [{k: v for k, v in whole.items() if k != "closing_minor"}])
+        self.assertEqual(cash._no_balance_why(self.month(2026, 11), [none]), "statement balance not read")
+
+    def month(self, year, month):
+        return cash.month_index(year, month)
+
+    # F6: a period roll-forward never ties over a month with a balance break
+
+    def twelve_months(self):
+        last = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        bank, balance = {}, 500000
+        for m in range(1, 13):
+            first_opening = balance
+            if m == 6:
+                balance += 4000  # a break inside June: the 30 June file opens 40.00 above the 1 June closing
+            if m == 9:
+                balance -= 4000  # and one back inside September, so the year's closing equals its opening
+            first, end = date(2026, m, 1), date(2026, m, last[m - 1])
+            bank[f"{first}.bai"] = bai2_text(first, first_opening, [])
+            bank[f"{end}.bai"] = bai2_text(end, balance, [])
+        return bank
+
+    def test_f6_a_year_with_two_offsetting_breaks_differs_naming_the_months_and_the_summary_says_so(self):
+        d = self.scenario(self.twelve_months())
+        _code, stdout, err, rows, out = self.go(d, "2026-01", "2026-12")
+        self.assertEqual(self.roll(rows, "2026-06")["state"], "differs", err)
+        self.assertEqual(self.roll(rows, "2026-09")["state"], "differs")
+        for period in ("FY2026", "TTM 2026-12"):
+            got = self.roll(rows, period)
+            # 5000.00 opening, nothing moves, 5000.00 closing: the amounts agree, the breaks do not.
+            self.assertEqual((got["first"], got["second"], got["difference"]), (500000, 500000, 0), period)
+            self.assertEqual(got["state"], "differs", period)
+            self.assertIn("balance break in 2026-06, 2026-09", got["note"])
+        # F9: the one-line summary carries the roll-forward per month and per year.
+        summary = json.loads((out / "answers.json").read_text(encoding="utf-8"))["summary"]
+        self.assertIn("bank roll-forward ties in 10 of 12", summary)
+        self.assertIn("fiscal year 2026 bank roll-forward differs", summary)
+        self.assertEqual(stdout.splitlines()[0], summary)
+
+    # F7: one account per run
+
+    def test_f7_files_of_two_accounts_are_refused_naming_the_files_and_the_accounts(self):
+        bank = {
+            "2026-11-02.bai": bai2_text(self.day("2026-11-02"), 500000, []),
+            "2026-11-03.bai": bai2_text(self.day("2026-11-03"), 500000, [], acct="7730099999"),
+        }
+        d = self.scenario(bank)
+        code, _o, err, rows, _out = self.go(d, "2026-11", "2026-11")
+        self.assertEqual(code, 2)
+        self.assertEqual(rows, {})
+        for text in ("2026-11-02.bai", "2026-11-03.bai", "****2345", "****9999", "one account per run"):
+            self.assertIn(text, err)
+
+    def test_f7_one_file_naming_two_accounts_is_refused(self):
+        two = bai2_text(self.day("2026-11-02"), 500000, [])
+        lines = two.splitlines()
+        extra = ["03,7730099999,USD,010,300000,,,015,300000,,/", "49,600000,2/"]
+        group = [lines[1], lines[2], lines[3], *extra]
+        group.append(f"98,1600000,2,{len(group) + 1}/")  # two accounts in the one group
+        text = "\n".join([lines[0], *group, f"99,1600000,1,{len(group) + 2}/"]) + "\n"
+        d = self.scenario({"2026-11-02.bai": text})
+        head, _items = files.run(d / "bank" / "2026-11-02.bai")  # Ingest reads it: its header lists two accounts
+        self.assertEqual(sorted(s["account"] for s in head["statements"]), ["****2345", "****9999"])
+        code, _o, err, rows, _out = self.go(d, "2026-11", "2026-11")
+        self.assertEqual(code, 2, err)
+        self.assertEqual(rows, {})
+        for text in ("2026-11-02.bai", "****2345", "****9999", "one account per run"):
+            self.assertIn(text, err)
+
+    # F8: two statements that read the same carry their file names
+
+    def test_f8_two_files_with_the_same_dates_are_told_apart_by_file_name_and_others_are_not(self):
+        text = bai2_text(self.day("2026-11-02"), 500000, [(ACME, 120000)])
+        bank = {
+            "2026-11-02.bai": text,
+            "2026-11-02-copy.bai": text,
+            "2026-11-30.bai": bai2_text(self.day("2026-11-30"), 620000, []),
+        }
+        d = self.scenario(bank)
+        _c, _o, err, rows, _out = self.go(d, "2026-11", "2026-11")
+        note = self.roll(rows, "2026-11")["note"]
+        self.assertEqual(self.roll(rows, "2026-11")["state"], "differs", err)
+        self.assertIn(
+            "statement 2026-11-02 (2026-11-02.bai) and statement 2026-11-02 (2026-11-02-copy.bai) cover the same days",
+            note,
+        )
+
+    # Q4: a file with several statements is not chained in this release
+
+    def test_q4_a_file_with_several_statements_is_not_chained(self):
+        one = {"coverage": {"from": "2026-11-02", "through": "2026-11-02"}, "opening_minor": 1, "closing_minor": 2}
+        two = cash_read.BankFile("a.bai", "statement", [], [one, dict(one)])
+        self.assertEqual(cash.chain_statements([two]), [])
+        self.assertEqual(len(cash.chain_statements([cash_read.BankFile("b.bai", "statement", [], [one])])), 1)
 
 
 class Keyfiles(unittest.TestCase):

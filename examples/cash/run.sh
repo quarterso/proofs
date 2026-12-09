@@ -17,7 +17,7 @@ python3 "$root/python/bin/quarter-proofs" cash "$ex/books.csv" --bank "$ex/bank.
   --from 2026-10 --to 2026-12 --opening 1000.00 --map "$ex/map.csv" --classify "$ex/classify.toml" \
   --out "$out" > "$out.txt" || code=$?
 test "$code" -eq 1
-head -1 "$out.txt" | grep -q '^Operating Checking, 2026-10 to 2026-12: receipts tie in 2 of 3 months, disbursements tie in 3 of 3, books cash ties in 2 of 3; fiscal year 2026 not proved (3 of 12 months)\.$'
+head -1 "$out.txt" | grep -q '^Operating Checking, 2026-10 to 2026-12: receipts tie in 2 of 3 months, disbursements tie in 3 of 3, books cash ties in 2 of 3, bank roll-forward ties in 0 of 3; fiscal year 2026 not proved (3 of 12 months)\.$'
 grep -q '^Prepared from files supplied by the seller\. Not confirmed with the bank\.' "$out.txt"
 grep -q '^2026-11,receipts,2650.00,2200.00,450.00,.*,differs$' "$out/answers.csv"
 grep -q '^2026-11,books cash,1024.50,574.50,450.00,,differs$' "$out/answers.csv"

@@ -749,6 +749,8 @@ def cash(args: list[str]) -> int:
         "to": a.end,
         "opening_minor": opening,
         "fiscal_year_end": a.fiscal_year_end,
+        # The Ingest that read each bank file: a header with no opening_minor (0.3.8) cannot be chained.
+        "bank_ingest_versions": [{"file": b.name, "tool_version": b.tool_version} for b in bank_files],
     }
     receipts = _cash_receipts(rows, inputs)
     folder.mkdir(parents=True, exist_ok=True)
