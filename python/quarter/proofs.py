@@ -826,9 +826,13 @@ def tie_out(args: list[str]) -> int:
         items: list = []
         shas: list[str] = []
         sided: list = []
+        merged: list = []
+        no_opening: list = []
         for name in a.books:
             got, sha = _ledger(Path(name), a.accounts)
             sided += ledger_head.one_sided(_head_of(got), Path(name).name)
+            merged += ledger_head.merged(_head_of(got), Path(name).name)
+            no_opening += ledger_head.opening_not_stated(_head_of(got), got)
             items += _cited(got, name, a.books)
             shas.append(sha)
         closing, sha = _trial_balance(Path(a.trial_balance))
@@ -838,7 +842,15 @@ def tie_out(args: list[str]) -> int:
             opening, sha = _trial_balance(Path(a.opening))
             shas.append(sha)
         try:
-            result = tie_job.check(items, closing, opening, inputs={"files_sha256": shas}, one_sided=sided)
+            result = tie_job.check(
+                items,
+                closing,
+                opening,
+                inputs={"files_sha256": shas},
+                one_sided=sided,
+                merged=merged,
+                no_opening=no_opening,
+            )
         except ValueError as e:
             raise Refused(str(e)) from None
         folder = _folder(Path(a.books[0]), a.out, "tie-out")
@@ -998,12 +1010,16 @@ def close(args: list[str]) -> int:
             raise Refused(f"{source}: no files")
         found = []
         sided: list = []
+        merged: list = []
+        no_opening: list = []
         for path in names:
             sha = hashlib.sha256(path.read_bytes()).hexdigest()
             try:
                 items, _ = _run(path, None, a.accounts)
                 found.append((path.name, sha, items, None))
                 sided += ledger_head.one_sided(_head_of(items), path.name)
+                merged += ledger_head.merged(_head_of(items), path.name)
+                no_opening += ledger_head.opening_not_stated(_head_of(items), items)
             except Refused as e:
                 found.append((path.name, sha, None, str(e).removeprefix(f"{path.name}: ")))
     except Refused as e:
@@ -1018,6 +1034,8 @@ def close(args: list[str]) -> int:
         days=a.days,
         gap=a.gap,
         one_sided=sided,
+        merged=merged,
+        no_opening=no_opening,
     )
     folder.mkdir(parents=True, exist_ok=True)
     for c in pack["checks"]:
@@ -1346,8 +1364,10 @@ def anomalies(args: list[str]) -> int:
     try:
         items: list = []
         shas: list[str] = []
+        merged: list = []
         for name in a.books:
             got, sha = _ledger(Path(name), a.accounts)
+            merged += ledger_head.merged(_head_of(got), Path(name).name)
             items += _cited(got, name, a.books)
             shas.append(sha)
         try:
@@ -1359,6 +1379,7 @@ def anomalies(args: list[str]) -> int:
                 rare_major=amounts["--rare-min"],
                 limit_major=amounts.get("--limit"),
                 inputs={"files_sha256": shas},
+                merged=merged,
             )
         except ValueError as e:
             raise Refused(str(e)) from None

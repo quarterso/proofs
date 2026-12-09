@@ -136,7 +136,14 @@ Most jobs write `answers.csv`, `answers.json` and a hash-chained `receipts.jsonl
   side is not in the file, listed in Ingest's head line) makes every account it touches, the line's own and each one its
   Related account names, `not_proved (one-sided transaction: row N)` (every row, when there are several), never `tied`;
   the account's figures are still shown. Two alike lines inside one entry (an invoice with two revenue lines of one
-  amount) are one entry, never a posted-twice copy.
+  amount) are one entry, never a posted-twice copy. Two Xero entries of the same day, type, accounts and amounts
+  (their ids carry no copy number) get a note on each account's answer, "possible duplicate for review: two entries
+  with the same accounts, amounts and day: rows ...", and nothing else: two separate identical invoices look the same,
+  so the note never explains a difference and changes no state, count or exit code. An account whose opening the
+  ledger does not state gets the note "the ledger states no opening for this account; a year-to-date trial balance
+  includes it"; its state stays as computed. Lines Ingest lists as `merged` (it could not split them into entries)
+  add the note "cannot tell duplicates apart in rows ...: the file does not show which lines belong together". Related
+  account names are matched to ledger accounts without regard to case.
 - **close**: `clear`, `review`, `not_run`. Is the month ready to close? Give it one folder holding the month's
   exports (general ledger, trial balance, bank statements, a processor's payouts and reconciliation reports) and it
   runs every check that applies: tie-out, books-bank, feed, flux, anomalies, payouts and gross-to-net. The pack it writes holds `index.csv` and `index.json` (each check's state, how many answers

@@ -13,7 +13,12 @@ while the version is below 1.0.0 a minor version may change the public interface
   one-sided transactions as they stand (it measures the bank side) and lists their rows in its notes. `tie-out` no
   longer reads two alike lines of one entry (an invoice with two revenue lines of one amount) as an entry posted twice.
   `anomalies` and the cash counts are unchanged: two identical same-day payments are two entries and are reported as
-  duplicates, and split payments are counted once. Needs the Quarter Ingest release with the Xero ledger readers; the
+  duplicates, and split payments are counted once. `anomalies` now compares one-sided lines (entry_basis single) as
+  duplicate candidates on the same keys as every entry, so a duplicate never hides because of how pairing came out
+  (QuickBooks outputs are byte for byte unchanged). `tie-out` notes an account whose opening the ledger does not state,
+  notes Xero entries of the same content as a possible duplicate for review (a note only: no state, count or exit code
+  changes), says when Ingest lists `merged` lines whose duplicates cannot be told apart (`tie-out` and `anomalies`), and
+  matches Related account names without regard to case. Needs the Quarter Ingest release with the Xero ledger readers; the
   pin (`ingest.lock`) moves with it. See `docs/xero-decisions.md`.
 - Reads through Quarter Ingest 0.3.10 (`ingest.lock`): each statement's opening balance beside its closing balance, and the Excel readers of 0.3.9. The contract and schema hash are unchanged.
 - `quarter-proofs --version` prints the release (`quarter-proofs 0.3.20`), so a fresh download can say what

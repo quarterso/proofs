@@ -123,9 +123,11 @@ def run(
     days: int = 3,
     gap: int = 3,
     one_sided: list | None = None,
+    merged: list | None = None,
+    no_opening: list | None = None,
 ) -> dict:
-    """The pack for one month. `bank_records(items)` turns bank items into the readers' records. `one_sided` is the
-    one-sided transactions of the ledgers' head lines, for the tie-out."""
+    """The pack for one month. `bank_records(items)` turns bank items into the readers' records. `one_sided`, `merged`
+    and `no_opening` come from the ledgers' head lines (ledger_head), for the tie-out and anomalies."""
     found = sort(files)
     ledger = [i for f in found["ledger"] for i in f["items"]]
     bank = [i for f in found["bank"] for i in f["items"]]
@@ -203,7 +205,11 @@ def run(
             closing = balances[-1][1]["items"]
             opening = balances[0][1]["items"] if len(balances) == 2 else None
             done["tie-out"] = attempt(
-                "tie-out", ledger_files + names, lambda: tie_out.check(ledger, closing, opening, one_sided=one_sided)
+                "tie-out",
+                ledger_files + names,
+                lambda: tie_out.check(
+                    ledger, closing, opening, one_sided=one_sided, merged=merged, no_opening=no_opening
+                ),
             )
         known = [n for n, _ in books_bank.accounts(ledger)]
         bank_days = sorted(
@@ -234,7 +240,7 @@ def run(
             )
         done["flux"] = attempt("flux", ledger_files, lambda: flux.check(ledger, month, None, 10.0, Decimal(500), top=5))
         if in_month:
-            done["anomalies"] = attempt("anomalies", ledger_files, lambda: anomalies.check(in_month))
+            done["anomalies"] = attempt("anomalies", ledger_files, lambda: anomalies.check(in_month, merged=merged))
         else:
             done["anomalies"] = not_run(f"the ledger has no line in {month}", ledger_files)
 

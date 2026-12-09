@@ -6,8 +6,9 @@ workbooks. Nothing here is read from the Proofs code that handles Xero.
 
 Inputs are in tests/fixtures/xero. The gl-*.xlsx files are copied byte for byte from Quarter Ingest's
 fixtures/xero (branch xero-ledger): gl-one-sided-payment, gl-identical-payments, gl-split-payment,
-gl-two-split-payments and gl-all-row-kinds. gl-two-one-sided.xlsx is made by make-two-one-sided.py from the same
-generator. Every name and amount is invented. The genuine Xero demo exports are not used anywhere.
+gl-two-split-payments, gl-all-row-kinds and gl-opening-not-stated. gl-two-one-sided.xlsx is made by
+make-two-one-sided.py, and gl-identical-one-sided.xlsx, gl-one-sided-lower-case.xlsx and gl-identical-invoices.xlsx by make-more-one-sided.py,
+from the same generator. Every name and amount is invented. The genuine Xero demo exports are not used anywhere.
 
 The rules (PM, spec point 5 and since):
 - tie-out: every account a one-sided transaction touches (the line's own account and each account in its Related
@@ -37,6 +38,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from quarter import files, proofs
+from quarter.nickel import anomalies as anomalies_job
+from quarter.nickel import ledger_head
+from quarter.nickel import tie_out as tie_job
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "xero"
 HAVE_INGEST = bool(os.environ.get("QUARTER_INGEST_BIN"))
@@ -52,8 +56,12 @@ PHRASE = "not proved (one-sided transaction: row"
 # The copied workbooks, pinned: a changed byte is a changed fixture.
 SHA256 = {
     "gl-all-row-kinds.xlsx": "411d32d97c6d57c57b42b093f0d74fff855aff85a76a8f5263bf6196f9b8b649",
+    "gl-identical-invoices.xlsx": "66f0ce8d9dbe4e4f38c9978cc67b5eef0e61d7fe9fa39bd0cdd16c70d15af920",
+    "gl-identical-one-sided.xlsx": "f5b692d080f23be4883b7d2ef56f99a36bdd563fa85c79eb0b5686f07cd5fd09",
     "gl-identical-payments.xlsx": "400e7194c48c9bba3f9b48e91b4b06be6547bd2b38c64f0439bc43884e41cef8",
+    "gl-one-sided-lower-case.xlsx": "cbfcc5766315cffd7565ef41652b8bd42edfcf6ead8baeb545338c89dc5f440a",
     "gl-one-sided-payment.xlsx": "f868565b1704f83bf304edd2e5ebbe557796381bac09fd3d9956fe5fb3b3c1c3",
+    "gl-opening-not-stated.xlsx": "5591414d1da431af11c20eb1371a3dc8fa9530bc9da6c96ae0c72ff3c0a73f23",
     "gl-split-payment.xlsx": "ecdf4a8d6c8a232a8e9edb358a5678631044e95c897a010b0e455268514f337f",
     "gl-two-one-sided.xlsx": "41e50f41874e0fe46c4564b23ef1ce299d4a2da8a14d4e8c84e89d4c2d36a6ab",
     "gl-two-split-payments.xlsx": "f219d4220da2be4fa7f6202ec27c10d5220c5dd1dd56f0a083f9387da3f55754",
@@ -324,6 +332,253 @@ class Anomalies(XeroCase):
         result = self.anomalies("gl-all-row-kinds.xlsx")
         self.assertEqual(result["counts"]["duplicate"], 0)
         self.assertEqual(result["entries"], 5)
+
+    def test_two_identical_same_day_one_sided_payments_are_reported_as_a_duplicate(self):
+        # Rows 8 and 9 each name Accounts Receivable, which has no section: both are one-sided (entry_basis single).
+        _head, lines = entries_of("gl-identical-one-sided.xlsx")
+        self.assertEqual({ln["record"]["entry_basis"] for ln in lines}, {"single"})
+        result = self.anomalies("gl-identical-one-sided.xlsx")
+        found = [a for a in result["answers"] if a["kind"] == "duplicate"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual((found[0]["amount_minor"], found[0]["day"]), (12500, "2026-11-11"))
+        self.assertNotEqual(found[0]["entry"], found[0]["other"])
+        self.assertIn("single lines (partner unknown) compared", anomalies_job.summary(result))
+
+    def test_a_one_sided_payment_alone_is_not_a_duplicate(self):
+        self.assertEqual(self.anomalies("gl-one-sided-payment.xlsx")["counts"]["duplicate"], 0)
+
+
+class TieOutLowerCaseRelated(XeroCase):
+    def test_a_lower_case_related_account_still_leaves_its_account_not_proved(self):
+        # Related reads "120 - accounts receivable"; the trial balance writes "Accounts Receivable".
+        _, result, by, _ = self.tie("gl-one-sided-lower-case.xlsx", FIXTURES / "trial-balance-one-sided.csv")
+        self.assertEqual(by["Accounts Receivable"]["kind"], "not_proved")
+        self.assertIn(f"{PHRASE} 8)", json.dumps(by["Accounts Receivable"]))
+        self.assertEqual([a["account"] for a in result["answers"]].count("Accounts Receivable"), 1)
+        self.assertFalse([a for a in result["answers"] if a["account"] == "accounts receivable"])
+        self.assertFalse(result["ties"])
+
+
+class TieOutCopies(XeroCase):
+    """Xero entry ids carry no copy number. Entries of the same content in different entries are a possible duplicate:
+    a note for review, never an explanation (two separate identical invoices look the same)."""
+
+    ONCE = FIXTURES / "trial-balance-identical-once.csv"
+    BOTH = FIXTURES / "trial-balance-identical-invoices.csv"
+    WORDS = "possible duplicate for review: two entries with the same accounts, amounts and day: rows"
+
+    def states(self, books, trial_balance):
+        code, result, by, _ = self.tie(books, trial_balance)
+        return code, result["counts"], result["ties"], {a: (x["kind"], x["unexplained_minor"]) for a, x in by.items()}
+
+    def without_the_content_check(self, books, trial_balance):
+        original = tie_job._look_alikes
+        tie_job._look_alikes = lambda lines, contents: []
+        try:
+            return self.states(books, trial_balance)
+        finally:
+            tie_job._look_alikes = original
+
+    def test_two_identical_payments_with_the_payment_in_the_trial_balance_once_are_flagged_not_explained(self):
+        code, result, by, _ = self.tie("gl-identical-payments.xlsx", self.ONCE)
+        for account in (BANK, "Accounts Receivable"):
+            with self.subTest(account=account):
+                self.assertEqual(by[account]["kind"], "differs")
+                self.assertEqual(by[account]["explained"], [])
+                self.assertIn(self.WORDS, by[account]["why"])
+        self.assertIn("rows 8, 9", by[BANK]["why"])
+        self.assertIn("rows 16, 17", by["Accounts Receivable"]["why"])
+        self.assertNotIn("duplicated_entry", json.dumps(result))
+        self.assertEqual(code, 1)
+
+    def test_it_changes_no_state_count_or_exit_code(self):
+        for books, tb in (("gl-identical-payments.xlsx", self.ONCE), ("gl-identical-invoices.xlsx", self.BOTH)):
+            with self.subTest(books=books):
+                self.assertEqual(self.states(books, tb), self.without_the_content_check(books, tb))
+
+    def test_two_separate_identical_invoices_that_the_trial_balance_holds_both_of_still_tie_and_are_flagged(self):
+        code, result, by, _ = self.tie("gl-identical-invoices.xlsx", self.BOTH)
+        self.assertEqual(code, 0)
+        self.assertTrue(result["ties"])
+        self.assertEqual({a["kind"] for a in result["answers"]} - {"tied"}, set())
+        for account in ("Accounts Receivable", "Studio Sales"):
+            with self.subTest(account=account):
+                self.assertIn(self.WORDS, by[account]["why"])
+        self.assertIn(self.WORDS, by["Accounts Receivable"]["why"])
+        self.assertIn("rows 8, 9", by["Accounts Receivable"]["why"])
+        self.assertIn("rows 16, 17", by["Studio Sales"]["why"])
+        _, text, files_text = self.tie_text("gl-identical-invoices.xlsx", self.BOTH)
+        self.assertIn(self.WORDS, text)
+        self.assertIn(self.WORDS, files_text)
+
+    def test_cash_is_unchanged_by_it(self):
+        original = tie_job._look_alikes
+        with_check, _, _, _ = self.cash("gl-identical-payments.xlsx", "bank-identical.csv", "2000.00")
+        tie_job._look_alikes = lambda lines, contents: []
+        try:
+            without, _, _, _ = self.cash("gl-identical-payments.xlsx", "bank-identical.csv", "2000.00")
+        finally:
+            tie_job._look_alikes = original
+        self.assertEqual(with_check, without)
+
+    def test_alike_lines_inside_one_entry_are_not_flagged(self):
+        _, _, by, _ = self.tie("gl-all-row-kinds.xlsx", FIXTURES / "trial-balance-all-row-kinds.csv")
+        self.assertNotIn("possible duplicate", json.dumps(list(by.values())))
+
+    def test_entries_that_differ_in_content_are_not_flagged(self):
+        lines = [
+            {"file": "a.xlsx", "line": n, "entry": e, "account": acct, "minor": m, "day": "2026-11-11", "type": "P"}
+            for n, (e, acct, m) in enumerate(
+                [
+                    ("pair-8-16", "Bank", 100),
+                    ("pair-8-16", "AR", -100),
+                    ("pair-9-17", "Bank", 100),
+                    ("pair-9-17", "AR", -90),
+                ]
+            )
+        ]
+        self.assertEqual(
+            tie_job._look_alikes([ln for ln in lines if ln["account"] == "Bank"], tie_job._contents(lines)), []
+        )
+
+    def test_an_invoice_with_two_alike_lines_posted_twice_is_one_group_of_the_two_entries(self):
+        lines = []
+        for entry in ("txn-8", "txn-20"):
+            for acct, m in (("Sales", -50), ("Sales", -50), ("AR", 100)):
+                lines.append(
+                    {"file": "a.xlsx", "line": len(lines), "entry": entry, "account": acct, "minor": m,
+                     "day": "2026-11-12", "type": "Receivable Invoice"}
+                )  # fmt: skip
+        sales = [ln for ln in lines if ln["account"] == "Sales"]
+        groups = tie_job._look_alikes(sales, tie_job._contents(lines))
+        self.assertEqual(len(groups), 1)  # one group: the two entries, each with its two alike lines
+        self.assertEqual({ln["entry"] for ln in groups[0]}, {"txn-8", "txn-20"})
+
+    def test_quickbooks_style_ids_are_never_flagged_by_content(self):
+        lines = [
+            {"file": "a.csv", "line": n, "entry": e, "account": "Bank", "minor": 100, "day": "2026-11-11", "type": None}
+            for n, e in enumerate(("1001", "1002"))
+        ]
+        self.assertEqual(tie_job._look_alikes(lines, tie_job._contents(lines)), [])
+
+
+class TieOutNoOpening(XeroCase):
+    TB = FIXTURES / "trial-balance-opening-not-stated.csv"
+    NOTE = "the ledger states no opening for this account; a year-to-date trial balance includes it"
+
+    def test_an_account_with_no_stated_opening_carries_the_note_and_keeps_its_state(self):
+        head, _ = entries_of("gl-opening-not-stated.xlsx")
+        self.assertTrue(all("opening not stated" in a["says"] for a in head["accounts"]))
+        _, _, by, _ = self.tie("gl-opening-not-stated.xlsx", self.TB)
+        for account in (BANK, "Studio Sales"):
+            with self.subTest(account=account):
+                self.assertEqual(by[account]["kind"], "differs")
+                self.assertIn(self.NOTE, by[account]["why"])
+                self.assertEqual(by[account]["notes"], [self.NOTE])
+        self.assertIn(self.NOTE, self.tie_text("gl-opening-not-stated.xlsx", self.TB)[1])
+
+    def test_an_account_whose_opening_is_stated_has_no_note(self):
+        _, _, by, _ = self.tie("gl-identical-payments.xlsx", FIXTURES / "trial-balance-identical-once.csv")
+        self.assertNotIn(self.NOTE, json.dumps(list(by.values())))
+
+    def test_no_note_when_an_opening_trial_balance_gives_the_opening(self):
+        opening = self.tmpdir() / "opening.csv"
+        opening.write_text(
+            'Example Gardens Co. (US)\nTrial Balance\n"As of October 31, 2026"\n\n,Debit,Credit\n'
+            'Checking Account,"5,000.00",\nStudio Sales,,"3,000.00"\nOpening Equity,,"2,000.00"\n'
+            'TOTAL,"$5,000.00","$5,000.00"\n',
+            encoding="utf-8",
+        )
+        out = self.tmpdir() / "answers"
+        code, text, err = run_main(
+            ["tie-out", str(FIXTURES / "gl-opening-not-stated.xlsx"), "--trial-balance", str(self.TB),
+             "--opening", str(opening), "--out", str(out), "--json"]
+        )  # fmt: skip
+        self.assertIn(code, (0, 1), err)
+        self.assertNotIn(self.NOTE, text)
+
+
+def head_with_merged():
+    """A head line as Ingest will write it: lines it could not split into entries, listed under `merged`."""
+    return {
+        "format": "xero-general-ledger-detail",
+        "merged": [
+            {
+                "rows": [8, 9],
+                "account": "Checking Account",
+                "note": "the file does not show which lines belong together",
+            }
+        ],
+    }
+
+
+def ledger_item(entry, account, minor, line, day="2026-11-11"):
+    record = {"type": "ledger_line", "entry": entry, "account": account, "amount_minor": minor, "currency": "USD"}
+    record.update({"day": day, "entry_basis": "paired", "transaction_type": "Receivable Payment"})
+    return {"file": "gl.xlsx", "kind": "books", "line": line, "record": record}
+
+
+class MergedEntries(unittest.TestCase):
+    """Written on a constructed head line: the Ingest build used here does not list `merged` yet."""
+
+    NOTE = "cannot tell duplicates apart in rows 8, 9: the file does not show which lines belong together"
+
+    def test_the_head_reader_parses_merged_in_one_place(self):
+        found = ledger_head.merged(head_with_merged(), "gl.xlsx")
+        self.assertEqual([(e["rows"], e["accounts"]) for e in found], [([8, 9], ["Checking Account"])])
+        self.assertEqual(ledger_head.merged_note(found), self.NOTE)
+        self.assertEqual(ledger_head.merged({"format": "x"}, "gl.xlsx"), [])
+        self.assertEqual(ledger_head.merged_note([]), "")
+
+    def test_the_note_names_the_file_when_there_are_several(self):
+        found = ledger_head.merged(head_with_merged(), "a.xlsx") + ledger_head.merged(head_with_merged(), "b.xlsx")
+        self.assertIn("a.xlsx rows 8, 9; b.xlsx rows 8, 9", ledger_head.merged_note(found))
+
+    def test_anomalies_says_so_instead_of_reading_clean(self):
+        items = [
+            ledger_item("txn-8", "Checking Account", 12500, 8),
+            ledger_item("txn-8", "Accounts Receivable", -12500, 16),
+        ]
+        merged = ledger_head.merged(head_with_merged(), "gl.xlsx")
+        result = anomalies_job.check(items, merged=merged)
+        self.assertEqual(result["notes"], [self.NOTE[0].upper() + self.NOTE[1:]])
+        self.assertIn("- " + result["notes"][0] + ".", anomalies_job.summary(result))
+        self.assertNotIn("notes", anomalies_job.check(items))
+
+    def test_tie_out_says_so_too(self):
+        items = [
+            ledger_item("txn-8", "Checking Account", 12500, 8),
+            ledger_item("txn-8", "Accounts Receivable", -12500, 16),
+        ]
+        tb = [
+            {"file": "tb.csv", "line": n, "record": {"type": "trial_balance_line", "account": a, "balance_minor": m,
+                                                      "currency": "USD", "as_of": "2026-11-30"}}
+            for n, (a, m) in enumerate([("Checking Account", 12500), ("Accounts Receivable", -12500)], 6)
+        ]  # fmt: skip
+        merged = ledger_head.merged(head_with_merged(), "gl.xlsx")
+        result = tie_job.check(items, tb, merged=merged)
+        self.assertIn(self.NOTE[0].upper() + self.NOTE[1:], result["notes"])
+        self.assertTrue(result["ties"])  # the state stays as computed; the note is beside it
+        self.assertIn(self.NOTE[0].upper() + self.NOTE[1:], tie_job.summary(result))
+        self.assertNotIn("notes", tie_job.check(items, tb))
+
+
+class RelatedNamesCompareWithoutCase(unittest.TestCase):
+    def test_a_related_cell_in_any_case_finds_its_account(self):
+        head = {"one_sided": [{"account": "Checking Account", "rows": [8], "related": "120 - ACCOUNTS  receivable"}]}
+        sided = ledger_head.one_sided(head, "gl.xlsx")
+        items = [
+            ledger_item("row-8", "Checking Account", 25000, 8),
+            ledger_item("row-3", "Accounts Receivable", 100, 3),
+        ]
+        tb = [
+            {"file": "tb.csv", "line": n, "record": {"type": "trial_balance_line", "account": a, "balance_minor": m,
+                                                      "currency": "USD", "as_of": "2026-11-30"}}
+            for n, (a, m) in enumerate([("Checking Account", 25000), ("Accounts Receivable", 100)], 6)
+        ]  # fmt: skip
+        result = tie_job.check(items, tb, one_sided=sided)
+        kinds = {a["account"]: a["kind"] for a in result["answers"]}
+        self.assertEqual(kinds, {"Checking Account": "not_proved", "Accounts Receivable": "not_proved"})
 
 
 class CashOneSided(XeroCase):
