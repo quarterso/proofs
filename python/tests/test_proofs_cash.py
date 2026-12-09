@@ -642,3 +642,76 @@ class OptionalTaxLines(CashCase):
                     self.assertEqual(g["note"], f"{w['note']}; {also}" if w["note"] else also)
                 else:
                     self.assertEqual(g["note"], w["note"])
+
+
+class UndatedLines(CashCase):
+    """A books line with no readable date in the bank account or a revenue or expense account is refused, naming the
+    line; in an "other" account it is a note and the answers do not change. Quarter Ingest already refuses an undated
+    row in a QuickBooks Online CSV; the computation's own rule is tested on Ingest's items with one date taken out."""
+
+    def test_an_undated_revenue_row_in_the_books_file_is_refused_naming_the_line(self):
+        argv, d = scenario_args("s1-clean")
+        text = (d / "books.csv").read_text(encoding="utf-8")
+        row = ',10/20/2026,Deposit,,Customer Payment Blue,,Operating Checking,-800.00,"-2,000.00"'
+        self.assertEqual(text.count(row), 1)
+        books = self.tmpdir() / "books.csv"
+        books.write_text(text.replace(row, row.replace("10/20/2026", "", 1)), encoding="utf-8")
+        argv[0] = str(books)
+        code, stdout, stderr = run_cash([*argv, "--out", str(self.tmpdir() / "out")])
+        self.assertEqual(code, 2)
+        self.assertRegex(stdout + stderr, r"line \d+")
+
+    def compute_with_undated(self, account_name, *, n):
+        """s1 through compute, with the date taken out of the n-th ledger line of account_name."""
+        from quarter import files
+        from quarter.nickel import cash as cash_job
+        from quarter.nickel import cash_read
+
+        _argv, d = scenario_args("s1-clean")
+        _head, items = files.run(d / "books.csv", "books")
+        hit = [it for it in items if (it.get("record") or {}).get("account") == account_name]
+        self.assertGreater(len(hit), n)
+        for key in ("day", "occurred_at"):
+            hit[n]["record"].pop(key, None)
+        bank, _h = cash_read.read(d / "bank.csv")
+        kinds = cash_job.read_map((d / "map.csv").read_text(encoding="utf-8"))
+        rules = cash_job.read_classify((d / "classify.toml").read_text(encoding="utf-8"))
+        return lambda: cash_job.compute(
+            items, [bank], account=ACCOUNT, start="2026-10", end="2026-12", opening_minor=100000, kinds=kinds,
+            rules=rules,
+        )  # fmt: skip
+
+    def test_an_undated_revenue_line_is_refused_naming_file_and_line(self):
+        from quarter.nickel.cash import CashError
+
+        run = self.compute_with_undated("Sales", n=1)
+        with self.assertRaises(CashError) as got:
+            run()
+        said = str(got.exception)
+        self.assertIn("no readable date", said)
+        self.assertIn("Sales", said)
+        self.assertRegex(said, r"books\.csv line \d+")
+
+    def test_an_undated_bank_account_line_is_refused(self):
+        from quarter.nickel.cash import CashError
+
+        with self.assertRaises(CashError):
+            self.compute_with_undated(ACCOUNT, n=0)()
+
+    def test_an_undated_other_line_is_a_note_and_the_answers_do_not_change(self):
+        from quarter import files
+        from quarter.nickel import cash as cash_job
+        from quarter.nickel import cash_read
+
+        _argv, d = scenario_args("s1-clean")
+        _head, items = files.run(d / "books.csv", "books")
+        bank, _h = cash_read.read(d / "bank.csv")
+        kinds = cash_job.read_map((d / "map.csv").read_text(encoding="utf-8"))
+        rules = cash_job.read_classify((d / "classify.toml").read_text(encoding="utf-8"))
+        base = cash_job.compute(
+            items, [bank], account=ACCOUNT, start="2026-10", end="2026-12", opening_minor=100000, kinds=kinds,
+            rules=rules,
+        )  # fmt: skip
+        got = self.compute_with_undated("Owner Contributions", n=0)()
+        self.assertEqual(got["rows"], base["rows"])
+        self.assertTrue(any("have no date and were left out" in n for n in got["notes"]))

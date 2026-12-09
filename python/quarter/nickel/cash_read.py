@@ -10,6 +10,7 @@ and a `csv` file otherwise. Standard library only, Python 3.9 or later.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 
 from quarter import files
 
@@ -25,6 +26,17 @@ class BankFile:
 def read(path) -> tuple[BankFile, dict]:
     """One bank file as a BankFile, and Ingest's header line. Raises what files.run raises."""
     head, items = files.run(path)
+    for i in items:
+        rec = i.get("record") or {}
+        when = str(rec.get("occurred_at") or rec.get("day") or "")[:10]
+        try:
+            date.fromisoformat(when)
+        except ValueError:
+            # A bank line with no readable date cannot be put in a month: refused, never left out (its money would be
+            # uncounted while a month or year still ties).
+            from quarter.nickel.cash import CashError
+
+            raise CashError(f"{i.get('file') or path} line {i.get('line')}: bank line has no readable date") from None
     got = [files.to_record(i) for i in items]
     statements = [s for s in head.get("statements") or [] if isinstance(s, dict)]
     is_statement = bool(statements) or any(r.kind != "csv" for r in got)

@@ -385,6 +385,14 @@ def compute(
         names = sorted({str(b["account"]) for b in books})
         raise CashError(f"no account {account!r} in the books; the ledger has {', '.join(names) or 'no lines'}")
     undated = [b for b in books if b["day"] is None]
+    # An undated line in the bank account or in a revenue or expense account would leave money uncounted while a month
+    # or year still ties: refused, naming the line. Undated lines in "other" accounts touch no measure: a note.
+    for b in undated:
+        if b["account"] == account or kinds.get(b["account"]) in ("revenue", "expense"):
+            raise CashError(
+                f"{b['file']} line {b['line']}: books line in {b['account']!r} has no readable date; "
+                "a line with no date cannot be put in a month"
+            )
     books = [b for b in books if b["day"] is not None]
 
     bank_items = [r for bf in bank_files for r in bf.records]
@@ -463,7 +471,7 @@ def compute(
             f"{bank_out} bank line(s) and {books_out} books line(s) dated outside {start} to {end} were left out"
         )
     if undated:
-        notes.append(f"{len(undated)} books line(s) have no date and were left out")
+        notes.append(f"{len(undated)} books line(s) in other accounts have no date and were left out")
     if merged:
         notes.append(f"{len(merged)} overlapping bank line(s) merged")
 
