@@ -6,6 +6,9 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- `quarter-proofs --version` prints the release (`quarter-proofs 0.3.20`), so a fresh download can say what
+  it is.
+
 ## 0.3.20 (2026-12-09)
 
 - **cash: a month-by-month proof of cash.** `quarter proofs cash BOOKS... --bank FILE... --account NAME --from YYYY-MM
