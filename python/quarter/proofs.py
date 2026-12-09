@@ -28,7 +28,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from quarter import files
+from quarter import VERSION, files
 from quarter.nickel import after_close as after_close_job
 from quarter.nickel import aging as aging_job
 from quarter.nickel import anomalies as anomalies_job
@@ -1813,6 +1813,9 @@ def main(args: list[str]) -> int:
         "after-close": after_close,
         "cash": cash,
     }
+    if args and args[0] == "--version":
+        print(f"quarter-proofs {VERSION}")
+        return 0
     if not args or args[0] not in jobs:
         print(
             "usage: quarter proofs payouts PAYOUTS.csv BANK [--out DIR]\n"
@@ -1836,7 +1839,8 @@ def main(args: list[str]) -> int:
             "       quarter proofs ap-aging BOOKS... --aging FILE --account NAME [--opening TB] [--out DIR] [--json]\n"
             "       quarter proofs review TB [--suspense NAME] [--undeposited NAME] [--opening NAME] [--out DIR] [--json]\n"
             "       quarter proofs after-close CLOSED_TB LATER_TB [--out DIR] [--json]\n"
-            "       quarter proofs cash BOOKS... --bank FILE... --account NAME --from YYYY-MM --to YYYY-MM [--opening AMOUNT] [--map FILE | --accounts FILE] [--classify FILE] [--tax FILE] [--fiscal-year-end MM] [--out DIR] [--json]",
+            "       quarter proofs cash BOOKS... --bank FILE... --account NAME --from YYYY-MM --to YYYY-MM [--opening AMOUNT] [--map FILE | --accounts FILE] [--classify FILE] [--tax FILE] [--fiscal-year-end MM] [--out DIR] [--json]\n"
+            "       quarter proofs --version",
             file=sys.stderr,
         )
         return 2
