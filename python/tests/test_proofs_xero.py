@@ -6,7 +6,8 @@ workbooks. Nothing here is read from the Proofs code that handles Xero.
 
 Inputs are in tests/fixtures/xero. The gl-*.xlsx files are copied byte for byte from Quarter Ingest's
 fixtures/xero (branch xero-ledger): gl-one-sided-payment, gl-identical-payments, gl-split-payment,
-gl-two-split-payments, gl-all-row-kinds and gl-opening-not-stated. gl-two-one-sided.xlsx is made by
+gl-two-split-payments, gl-all-row-kinds, gl-opening-not-stated and gl-two-invoices-shared-tax-reference.
+gl-two-one-sided.xlsx is made by
 make-two-one-sided.py, and gl-identical-one-sided.xlsx, gl-one-sided-lower-case.xlsx and gl-identical-invoices.xlsx by make-more-one-sided.py,
 from the same generator. Every name and amount is invented. The genuine Xero demo exports are not used anywhere.
 
@@ -64,6 +65,7 @@ SHA256 = {
     "gl-opening-not-stated.xlsx": "5591414d1da431af11c20eb1371a3dc8fa9530bc9da6c96ae0c72ff3c0a73f23",
     "gl-split-payment.xlsx": "ecdf4a8d6c8a232a8e9edb358a5678631044e95c897a010b0e455268514f337f",
     "gl-two-one-sided.xlsx": "41e50f41874e0fe46c4564b23ef1ce299d4a2da8a14d4e8c84e89d4c2d36a6ab",
+    "gl-two-invoices-shared-tax-reference.xlsx": "6e30a90595aaff391bdb94c6152763ca189568d1f8ff4e847affe362759e2e4f",
     "gl-two-split-payments.xlsx": "f219d4220da2be4fa7f6202ec27c10d5220c5dd1dd56f0a083f9387da3f55754",
 }
 
@@ -519,7 +521,8 @@ def ledger_item(entry, account, minor, line, day="2026-11-11"):
 
 
 class MergedEntries(unittest.TestCase):
-    """Written on a constructed head line: the Ingest build used here does not list `merged` yet."""
+    """Written on a constructed head line (with `account`, a shape the real head does not use); MergedThroughIngest
+    below reads the real head."""
 
     NOTE = "cannot tell duplicates apart in rows 8, 9: the file does not show which lines belong together"
 
@@ -561,6 +564,63 @@ class MergedEntries(unittest.TestCase):
         self.assertTrue(result["ties"])  # the state stays as computed; the note is beside it
         self.assertIn(self.NOTE[0].upper() + self.NOTE[1:], tie_job.summary(result))
         self.assertNotIn("notes", tie_job.check(items, tb))
+
+
+class MergedThroughIngest(XeroCase):
+    """Two same-day invoices whose References do not split them into balancing parts (the two tax lines share one
+    reference). The real Ingest lists the six lines under `merged`; tie-out and anomalies say they cannot tell
+    duplicates apart in those rows, and change no state."""
+
+    LEDGER = "gl-two-invoices-shared-tax-reference.xlsx"
+    TB = FIXTURES / "trial-balance-two-invoices-merged.csv"
+    ROWS = (8, 9, 16, 17, 24, 25)
+    NOTE = (
+        "Cannot tell duplicates apart in rows 8, 9, 16, 17, 24, 25: the file does not show which lines belong together"
+    )
+
+    def test_the_real_head_lists_the_merged_rows_and_ledger_head_reads_them(self):
+        head, lines = entries_of(self.LEDGER)
+        self.assertEqual(
+            head["merged"],
+            [
+                {
+                    "rows": list(self.ROWS),
+                    "source": "Receivable Invoice",
+                    "date": "2026-11-18",
+                    "note": "the file does not show which lines belong together",
+                }
+            ],
+        )
+        self.assertEqual([ln["line"] for ln in lines], list(self.ROWS))  # every line still its own record
+        self.assertEqual(len({ln["record"]["entry"] for ln in lines}), 1)
+        found = ledger_head.merged(head, self.LEDGER)
+        want = [(list(self.ROWS), "Receivable Invoice", "2026-11-18")]
+        self.assertEqual([(e["rows"], e["source"], e["date"]) for e in found], want)
+        self.assertEqual(ledger_head.merged_note(found), self.NOTE[0].lower() + self.NOTE[1:])
+
+    def test_tie_out_says_it_cannot_tell_duplicates_apart_and_still_ties(self):
+        code, result, by, _ = self.tie(self.LEDGER, self.TB)
+        self.assertEqual(result["notes"], [self.NOTE])
+        tied = dict.fromkeys(("Accounts Receivable", "Sales Tax", "Studio Sales"), "tied")
+        self.assertEqual({a: x["kind"] for a, x in by.items()}, tied)
+        self.assertTrue(result["ties"])
+        self.assertEqual(code, 0)
+        _, text, files_text = self.tie_text(self.LEDGER, self.TB)
+        self.assertIn(self.NOTE, text)
+        for said in (text, files_text):
+            self.assertIsNone(BANNED.search(said))
+            self.assertNotIn(EM_DASH, said)
+
+    def test_anomalies_says_it_cannot_tell_duplicates_apart(self):
+        out = self.tmpdir() / "answers"
+        code, text, err = run_main(["anomalies", str(FIXTURES / self.LEDGER), "--out", str(out), "--json"])
+        self.assertIn(code, (0, 1), err)
+        result = json.loads(text)
+        self.assertEqual(result["notes"], [self.NOTE])
+        self.assertEqual(result["counts"]["duplicate"], 0)
+        _, summary, _ = run_main(["anomalies", str(FIXTURES / self.LEDGER), "--out", str(self.tmpdir() / "a")])
+        self.assertIn(f"- {self.NOTE}.", summary)
+        self.assertIsNone(BANNED.search(summary))
 
 
 class RelatedNamesCompareWithoutCase(unittest.TestCase):

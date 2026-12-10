@@ -67,19 +67,22 @@ def one_sided(head: dict, file: str = "") -> list:
 
 
 def merged(head: dict, file: str = "") -> list:
-    """The entries Ingest could not split, as {file, rows, accounts, note}: lines that sit together in the file with
-    nothing to show which belong together. `merged` is a top-level array of the head; each entry has `rows` and
-    `account` (one name) or `accounts` (a list). A head without one (any other format, or an Ingest that does not list
-    them) has none."""
+    """The entries Ingest could not split, as {file, rows, source, date, accounts, note}: lines that sit together in
+    the file with nothing to show which belong together. `merged` is a top-level array of the head; Quarter Ingest
+    writes each entry as `{rows, source, date, note}` (FORMATS.md). An `account` (one name) or `accounts` (a list) is
+    read when present and is otherwise empty; only `rows` is needed. A head without one (any other format, or an
+    Ingest that does not list them) has none."""
     out = []
     for entry in head.get("merged") or []:
-        if not isinstance(entry, dict):
+        if not isinstance(entry, dict) or not entry.get("rows"):
             continue
         names = entry.get("accounts") if isinstance(entry.get("accounts"), list) else [entry.get("account")]
         out.append(
             {
                 "file": file,
-                "rows": [int(r) for r in entry.get("rows") or []],
+                "rows": [int(r) for r in entry["rows"]],
+                "source": entry.get("source"),
+                "date": entry.get("date"),
                 "accounts": [str(n) for n in names if n],
                 "note": entry.get("note") or "",
             }
