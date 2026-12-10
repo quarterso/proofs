@@ -19,9 +19,12 @@ a larger entry is found; a pair of entries is still one answer. The other checks
 the two sides of one transaction are not flagged twice. Nothing here says an entry is wrong: each answer is a question to ask,
 with the entries cited.
 
-A line Quarter Ingest marks "single" (its partner is unknown, as in Xero Account Transactions) is a real line but not a
-complete entry. It is never half of a duplicate: single lines are left out of the duplicate check and counted
-(`single_lines`). The other checks judge it alone, and its citation and why say its partner is unknown. Amounts stay in minor units. Standard library only, Python 3.9 or later.
+A line Quarter Ingest marks "single" (its partner is unknown: Xero Account Transactions, or a General Ledger Detail
+transaction whose other side is not in the file) is a real line but not a complete entry. It is compared as a duplicate
+candidate on the same keys as every entry (account, amount, currency, days apart), so a duplicate never hides because of
+how pairing came out; it is counted (`single_lines`), and its citation and why say its partner is unknown. The other
+checks judge it alone. Lines Ingest could not split into entries (`merged`, from the head line) cannot show duplicates:
+the result says which rows. Amounts stay in minor units. Standard library only, Python 3.9 or later.
 """
 
 from __future__ import annotations
@@ -30,7 +33,7 @@ from datetime import date
 from decimal import Decimal
 
 from quarter import money
-from quarter.nickel import flux
+from quarter.nickel import flux, ledger_head
 
 FORMAT = "quarter-proofs-anomalies/1"
 KINDS = ("duplicate", "under_limit", "rare_account", "weekend", "round")
@@ -67,6 +70,7 @@ def check(
     rare_major: Decimal = Decimal(500),
     limit_major: Decimal | None = None,
     inputs: dict | None = None,
+    merged: list | None = None,
 ) -> dict:
     """Every entry or pair worth a question. Raises ValueError when the books hold no ledger lines."""
     lines = [ln for ln in flux.lines(items) if ln["minor"] != 0 and len(ln["day"]) == 10]
@@ -77,12 +81,10 @@ def check(
     answers: list = []
 
     # Duplicates: the same signed amount to the same account, from different entries, within `days` days. A line whose
-    # partner is unknown is never half of a duplicate.
+    # partner is unknown is compared like any other: a duplicate must never hide because of how pairing came out.
     single = [ln for ln in lines if ln.get("single")]
     by_key: dict = {}
     for ln in lines:
-        if ln.get("single"):
-            continue
         by_key.setdefault((ln["account"], ln["minor"], ln["currency"]), []).append(ln)
     pairs: dict = {}
     for (account, minor, cur), group in by_key.items():
@@ -183,7 +185,7 @@ def check(
 
     answers.sort(key=lambda a: (KINDS.index(a["kind"]), a["day"], a["entry"], str(a["account"])))
     days_seen = sorted({ln["day"] for ln in lines})
-    return {
+    result = {
         "format": FORMAT,
         "period_from": days_seen[0],
         "period_to": days_seen[-1],
@@ -194,6 +196,10 @@ def check(
         "answers": answers,
         "inputs": inputs or {},
     }
+    note = ledger_head.merged_note(merged or [])
+    if note:
+        result["notes"] = [note[0].upper() + note[1:]]
+    return result
 
 
 def csv_row(a: dict) -> dict:
@@ -206,14 +212,19 @@ def summary(result: dict) -> str:
     head = (
         f"{result['entries']} entries from {result['period_from']} to {result['period_to']}: "
         + (", ".join(shown) or "nothing to ask about")
-        # A clean result with lines left out of the duplicate check must never read as "no duplicates".
-        + (f"; {result['single_lines']} single lines not compared for duplicates" if result.get("single_lines") else "")
+        # A line whose partner is unknown is compared on its own account and amount; the first line says how many.
+        + (
+            f"; {result['single_lines']} single lines (partner unknown) compared on their own account and amount"
+            if result.get("single_lines")
+            else ""
+        )
         + "."
     )
     out = [head] + [f"- {a['kind'].replace('_', ' ')}: {a['why']}" for a in result["answers"]]
     if result.get("single_lines"):
         out.append(
-            f"- {result['single_lines']} line(s) have no known partner (entry_basis single): not compared as "
-            "duplicates; the other checks judge each one alone."
+            f"- {result['single_lines']} line(s) have no known partner (entry_basis single): compared as duplicates "
+            "on their own account and amount; the other checks judge each one alone."
         )
+    out += [f"- {t}." for t in result.get("notes") or []]
     return "\n".join(out)

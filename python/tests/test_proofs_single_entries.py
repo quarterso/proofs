@@ -3,7 +3,7 @@
 
 Xero's Account Transactions report has no transaction id, so Quarter Ingest pairs two rows into one entry only when
 they pair exactly; every other row is its own entry, marked "single". No job may read such a line as a whole entry:
-anomalies never makes it half of a duplicate, 1099 never reads it as a payment, and flux cites it as partner unknown.
+anomalies compares it as a duplicate candidate like any entry, 1099 never reads it as a payment, and flux cites it as partner unknown.
 Every name and amount is made up.
 """
 
@@ -32,25 +32,27 @@ def half(day, minor, eid, account="Contractors"):
 
 
 class Anomalies(unittest.TestCase):
-    def test_two_single_lines_of_one_amount_are_never_a_duplicate(self):
+    def test_two_single_lines_of_one_amount_are_compared_as_a_duplicate(self):
         r = anomalies.check([half("2026-11-03", 240000, "row-9"), half("2026-11-04", 240000, "row-12")])
-        self.assertNotIn("duplicate", [a["kind"] for a in r["answers"]])
+        self.assertIn("duplicate", [a["kind"] for a in r["answers"]])
         self.assertEqual(r["single_lines"], 2)
         self.assertIn(
-            "2 line(s) have no known partner (entry_basis single): not compared as duplicates", anomalies.summary(r)
+            "2 line(s) have no known partner (entry_basis single): compared as duplicates on their own account",
+            anomalies.summary(r),
         )
 
-    def test_the_first_line_says_single_lines_were_not_compared(self):
-        # Two single lines on a Tuesday and a Wednesday, under 1,000.00: nothing else to ask about.
-        r = anomalies.check([half("2026-11-03", 24000, "row-9"), half("2026-11-04", 24000, "row-12")])
+    def test_the_first_line_says_single_lines_were_compared(self):
+        # Two single lines of different amounts on a Tuesday and a Wednesday, under 1,000.00: nothing to ask about.
+        r = anomalies.check([half("2026-11-03", 24000, "row-9"), half("2026-11-04", 24100, "row-12")])
         self.assertEqual(
             anomalies.summary(r).splitlines()[0],
-            "2 entries from 2026-11-03 to 2026-11-04: nothing to ask about; 2 single lines not compared for duplicates.",
+            "2 entries from 2026-11-03 to 2026-11-04: nothing to ask about; "
+            "2 single lines (partner unknown) compared on their own account and amount.",
         )
 
-    def test_a_single_line_is_not_half_of_a_duplicate_with_a_whole_entry(self):
+    def test_a_single_line_is_half_of_a_duplicate_with_a_whole_entry(self):
         r = anomalies.check(entry("2026-11-03", 240000, "bl-1") + [half("2026-11-04", 240000, "row-12")])
-        self.assertNotIn("duplicate", [a["kind"] for a in r["answers"]])
+        self.assertIn("duplicate", [a["kind"] for a in r["answers"]])
 
     def test_whole_entries_still_pair_as_duplicates(self):
         r = anomalies.check(entry("2026-11-03", 240000, "bl-1") + entry("2026-11-04", 240000, "bl-2"))

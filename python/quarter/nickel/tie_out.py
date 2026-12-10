@@ -5,6 +5,9 @@
   explained  they differ, and every cent of the difference is one of the reasons below, each citing its lines.
   differs    they differ and some of the difference has no reason: the unexplained amount is shown, never rounded
              and never netted against another account.
+  not_proved  the account is touched by a one-sided transaction (a Xero ledger line whose other side is not in the
+             file: the line's own account and every account its Related account names). Its figures are shown, and it
+             is never tied, whatever they say.
   periods_differ  the ledger covers a shorter period than the trial balance, and the account has no opening balance
              in the ledger: an income or expense account, whose trial balance amount is the year to date while the
              ledger holds only its own months. Never tied, even when the amounts match; both amounts are shown.
@@ -13,7 +16,13 @@ Reasons a difference is explained:
 
   dated_after_trial_balance  ledger lines dated after the day the trial balance stands at.
   duplicated_entry           an entry posted twice (same account, day and amount, the second copy of one entry), when
-                             the extra copies add up to exactly what is left of the difference.
+                             the extra copies add up to exactly what is left of the difference. Two alike lines of
+                             one entry (an invoice with two revenue lines of one amount) are one entry read whole,
+                             never a copy. Xero entry ids (pair-A-B, txn-A, row-A) carry no copy number, so two
+                             Xero entries with the same day, type, accounts and amounts are only a possible
+                             duplicate: a note on the account's answer ("possible duplicate for review: two entries
+                             with the same accounts, amounts and day: rows ..."), never an explanation, since two
+                             separate identical invoices look the same. It changes no state, count or exit code.
 
 The ledger total is every ledger line of the account, a line with no date included and counted as such, plus its
 opening balance (then only lines dated after that opening day count). The opening balance is the account's line in
@@ -37,10 +46,12 @@ from __future__ import annotations
 import re
 
 from quarter import money
-from quarter.nickel import flux
+from quarter.nickel import flux, ledger_head
 
 FORMAT = "quarter-proofs-tie-out/1"
 KINDS = ("differs", "periods_differ", "explained", "tied")
+NOT_PROVED = "not_proved"  # listed after "differs"; counted only when there is one
+ORDER = (KINDS[0], NOT_PROVED, *KINDS[1:])
 COLUMNS = (
     "kind",
     "account",
@@ -57,6 +68,8 @@ COLUMNS = (
     "why",
 )
 _COPY = re.compile(r"^(.*)-(\d+)$")
+_XERO_ID = re.compile(r"^(pair-\d+-\d+|txn-\d+|row-\d+)$")
+NO_OPENING = "the ledger states no opening for this account; a year-to-date trial balance includes it"
 
 
 def balances(items: list) -> tuple:
@@ -127,21 +140,68 @@ def _cite(ln: dict) -> str:
     return f"{ln['file']} line {ln['line']}" if ln.get("line") is not None else ln["where"]
 
 
+def _contents(lines: list) -> dict:
+    """What each entry holds, whole: {(file, entry): its day, its types and its (account, amount) lines, sorted}."""
+    out: dict = {}
+    for ln in lines:
+        out.setdefault((ln["file"], ln["entry"]), []).append(
+            (str(ln["account"]), ln["minor"], ln["day"], str(ln["type"]))
+        )
+    return {k: tuple(sorted(v)) for k, v in out.items()}
+
+
 def _copies(lines: list) -> list:
-    """Groups of lines that are one entry posted more than once: same day and amount, ids differing by a copy number."""
+    """Groups of lines that are one entry posted more than once: same day and amount, ids differing by a copy number.
+    A group needs lines of two different entries: alike lines inside one entry are that entry read whole."""
     ids = {ln["entry"] for ln in lines}
     groups: dict = {}
     for ln in lines:
         m = _COPY.match(ln["entry"])
         base = m.group(1) if m and m.group(1) in ids else ln["entry"]
         groups.setdefault((base, ln["day"], ln["minor"]), []).append(ln)
-    return [g for _, g in sorted(groups.items()) if len(g) > 1]
+    return [g for _, g in sorted(groups.items()) if len({ln["entry"] for ln in g}) > 1]
+
+
+def _look_alikes(lines: list, contents: dict) -> list:
+    """For Xero entry ids, which carry no copy number: groups of two or more different entries of the same content
+    (day, type, every account and amount), as the lines of the account in each. Two separate identical invoices look
+    like this too, so a group is only a question for review: it never explains a difference."""
+    same: dict = {}
+    for ln in lines:
+        if _XERO_ID.match(ln["entry"]):
+            same.setdefault((contents[(ln["file"], ln["entry"])], ln["minor"]), []).append(ln)
+    return [
+        g
+        for _, g in sorted(same.items(), key=lambda kv: (kv[1][0]["file"], kv[1][0]["line"] or 0))
+        if len({(x["file"], x["entry"]) for x in g}) > 1
+    ]
+
+
+def _look_alike_note(groups: list) -> str:
+    rows = [sorted({(x["file"], x["line"]) for x in g}) for g in groups]
+    several = len({f for r in rows for f, _ in r}) > 1
+    parts = ["rows " + ", ".join((f"{f} " if several else "") + str(n) for f, n in r) for r in rows]
+    return "possible duplicate for review: two entries with the same accounts, amounts and day: " + "; ".join(parts)
 
 
 def check(
-    books_items: list, closing_items: list, opening_items: list | None = None, inputs: dict | None = None
+    books_items: list,
+    closing_items: list,
+    opening_items: list | None = None,
+    inputs: dict | None = None,
+    one_sided: list | None = None,
+    merged: list | None = None,
+    no_opening: list | None = None,
 ) -> dict:
-    """Every account of the ledger or the trial balance, answered once."""
+    """Every account of the ledger or the trial balance, answered once. `one_sided` is the one-sided transactions of
+    the ledger's Ingest head lines (ledger_head.one_sided): every account they touch is not_proved, never tied.
+    Account names are matched without regard to case. `merged` (ledger_head.merged) is what Ingest could not split:
+    duplicates cannot be told apart there, and the result says so. `no_opening` is the accounts whose opening the
+    ledger does not state (ledger_head.opening_not_stated): compared to a trial balance, each carries a note."""
+    touched = ledger_head.rows_by_account(one_sided or [])
+    spelling = ledger_head.spelled(one_sided or [])
+    missing = {ledger_head.norm(n) for n in no_opening or []}
+    several = ledger_head.several_files(one_sided or [])
     closing, as_of = balances(closing_items)
     opening, opened = balances(opening_items) if opening_items else ({}, None)
     source = "trial balance" if opening_items else None
@@ -155,6 +215,7 @@ def check(
     lines = flux.lines(books_items)
     if not lines:
         raise ValueError("the books have no ledger lines")
+    contents = _contents(lines)
 
     # A line with no full date is still money: it stays in its account's total and is counted, never dropped.
     def dated(ln: dict) -> bool:
@@ -206,6 +267,9 @@ def check(
         kind = "tied" if difference == 0 else "explained" if unexplained == 0 else "differs"
         if short and key not in opening:
             kind, explained, unexplained = "periods_differ", [], difference
+        sided = touched.get(ledger_head.norm(account), [])
+        if sided:
+            kind = NOT_PROVED
         answers.append(
             {
                 "kind": kind,
@@ -224,6 +288,41 @@ def check(
                 "why": "",
             }
         )
+        if sided:
+            answers[-1]["one_sided"] = ledger_head.cite(sided, several)
+        # The ledger holds no opening for this account, so its lines are only the period's movement; a year-to-date trial
+        # balance includes the opening. The state stays as computed; the note says why a difference may be that.
+        alike = _look_alikes(own, contents)
+        if alike:
+            answers[-1]["notes"] = [_look_alike_note(alike)]
+        if ledger_head.norm(account) in missing and key not in opening and key in closing and not opening_items:
+            answers[-1].setdefault("notes", []).append(NO_OPENING)
+    # An account only a one-sided transaction names (its own section is not in the file, and the trial balance does not
+    # list it) has no other answer: it is still not proved.
+    named = {ledger_head.norm(a["account"]) for a in answers}
+    cur = next((a["currency"] for a in answers), "USD")
+    for name in sorted(set(touched) - named, key=str):
+        sided = touched[name]
+        account = spelling[name]
+        answers.append(
+            {
+                "kind": NOT_PROVED,
+                "account": account,
+                "currency": cur,
+                "ledger_minor": 0,
+                "trial_balance_minor": 0,
+                "difference_minor": 0,
+                "explained": [],
+                "unexplained_minor": 0,
+                "trial_balance_line": None,
+                "in_ledger": False,
+                "possible_duplicates": 0,
+                "undated_lines": 0,
+                "offset_by": None,
+                "one_sided": ledger_head.cite(sided, several),
+                "why": "",
+            }
+        )
 
     # One entry missing or misposted between two accounts leaves equal and opposite amounts: name each to the other.
     open_ = [a for a in answers if a["kind"] == "differs"]
@@ -238,10 +337,12 @@ def check(
             a["offset_by"] = twins[0]["account"]
     for a in answers:
         a["why"] = _why(a, as_of, opened)
+        if a.get("notes"):
+            a["why"] += "; " + _noted(a)
 
-    order = {kind: n for n, kind in enumerate(KINDS)}
+    order = {kind: n for n, kind in enumerate(ORDER)}
     answers.sort(key=lambda a: (order[a["kind"]], str(a["account"]), a["currency"]))
-    return {
+    result = {
         "format": FORMAT,
         "as_of": as_of,
         "opening": opened,
@@ -249,11 +350,22 @@ def check(
         "opening_trial_balance": findings(opening_items) if opening_items else None,
         "opening_from": source,
         "ties": all(a["kind"] == "tied" for a in answers),
-        "counts": {kind: sum(1 for a in answers if a["kind"] == kind) for kind in KINDS},
+        "counts": _counts(answers),
         "lines_before_opening": len(before),
         "answers": answers,
         "inputs": inputs or {},
     }
+    note = ledger_head.merged_note(merged or [])
+    if note:
+        result["notes"] = [note[0].upper() + note[1:]]
+    return result
+
+
+def _counts(answers: list) -> dict:
+    counts = {kind: sum(1 for a in answers if a["kind"] == kind) for kind in KINDS}
+    if any(a["kind"] == NOT_PROVED for a in answers):
+        counts[NOT_PROVED] = sum(1 for a in answers if a["kind"] == NOT_PROVED)
+    return counts
 
 
 def _why(a: dict, as_of: str, opened: str | None = None) -> str:
@@ -268,6 +380,9 @@ def _why(a: dict, as_of: str, opened: str | None = None) -> str:
         head += f" ({a['undated_lines']} ledger line(s) with no date counted)"
     if a["kind"] == "tied":
         return head
+    if a["kind"] == NOT_PROVED:
+        diff = f", a difference of {f(a['difference_minor'])}" if a["difference_minor"] else ""
+        return f"{head}{diff}; not proved (one-sided transaction: {a['one_sided']})"
     if a["kind"] == "periods_differ":
         return (
             f"{head}: the ledger holds only lines after {opened} and no opening balance for this account, while the "
@@ -292,6 +407,10 @@ def _why(a: dict, as_of: str, opened: str | None = None) -> str:
     return text
 
 
+def _noted(a: dict) -> str:
+    return "; ".join(a.get("notes") or [])
+
+
 def csv_row(a: dict) -> dict:
     row = {k: a[k] for k in COLUMNS if k in a}
     row["explained_minor"] = sum(e["amount_minor"] for e in a["explained"])
@@ -314,6 +433,11 @@ def summary(result: dict) -> str:
         )
     if result.get("opening_from") == "ledger":
         head += f" Opening balances are the ledger's own, at {result['opening']}."
+    if c.get(NOT_PROVED):
+        head += (
+            f" {c[NOT_PROVED]} account(s) are not proved: a one-sided transaction touches them (its other side is not "
+            "in the ledger file), so they are never read as tied."
+        )
     if result["ties"]:
         head += " The ledger ties to the trial balance."
     told = _said("trial balance", result["trial_balance"])
@@ -321,9 +445,9 @@ def summary(result: dict) -> str:
         told += _said("opening trial balance", result["opening_trial_balance"])
     if result["lines_before_opening"]:
         head += f" {result['lines_before_opening']} ledger line(s) on or before the opening day were left out."
-    lines = [head] + [f"- {t}" for t in told]
+    lines = [head] + [f"- {t}" for t in told] + [f"- {t}." for t in result.get("notes") or []]
     for a in result["answers"]:
-        if a["kind"] != "tied":
+        if a["kind"] != "tied" or a.get("notes"):
             cited = [a["trial_balance_line"]] if a["trial_balance_line"] else []
             cited += [ln for e in a["explained"] for ln in e["lines"]]
             lines.append(f"- {a['kind']}: {a['account']}: {a['why']} ({'; '.join(cited) or 'no line to cite'})")

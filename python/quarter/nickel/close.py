@@ -100,7 +100,7 @@ def _to_review(check: str, result: dict, month: str) -> int:
     if check == "tie-out":
         # An account whose periods differ is not tied, so it is never clear.
         c = result["counts"]
-        return c["explained"] + c["differs"] + c.get("periods_differ", 0)
+        return c["explained"] + c["differs"] + c.get("periods_differ", 0) + c.get("not_proved", 0)
     if check == "books-bank":
         return result["counts"]["books_only"] + result["counts"]["bank_only"] + unchecked(result, month)
     if check == "feed":
@@ -115,8 +115,19 @@ def _to_review(check: str, result: dict, month: str) -> int:
     return len(result["answers"])
 
 
-def run(files: list, month: str, account: str | None, bank_records, days: int = 3, gap: int = 3) -> dict:
-    """The pack for one month. `bank_records(items)` turns bank items into the readers' records."""
+def run(
+    files: list,
+    month: str,
+    account: str | None,
+    bank_records,
+    days: int = 3,
+    gap: int = 3,
+    one_sided: list | None = None,
+    merged: list | None = None,
+    no_opening: list | None = None,
+) -> dict:
+    """The pack for one month. `bank_records(items)` turns bank items into the readers' records. `one_sided`, `merged`
+    and `no_opening` come from the ledgers' head lines (ledger_head), for the tie-out and anomalies."""
     found = sort(files)
     ledger = [i for f in found["ledger"] for i in f["items"]]
     bank = [i for f in found["bank"] for i in f["items"]]
@@ -193,7 +204,13 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
         else:
             closing = balances[-1][1]["items"]
             opening = balances[0][1]["items"] if len(balances) == 2 else None
-            done["tie-out"] = attempt("tie-out", ledger_files + names, lambda: tie_out.check(ledger, closing, opening))
+            done["tie-out"] = attempt(
+                "tie-out",
+                ledger_files + names,
+                lambda: tie_out.check(
+                    ledger, closing, opening, one_sided=one_sided, merged=merged, no_opening=no_opening
+                ),
+            )
         known = [n for n, _ in books_bank.accounts(ledger)]
         bank_days = sorted(
             str((i.get("record") or {}).get("occurred_at") or (i.get("record") or {}).get("day") or "")[:10]
@@ -223,7 +240,7 @@ def run(files: list, month: str, account: str | None, bank_records, days: int = 
             )
         done["flux"] = attempt("flux", ledger_files, lambda: flux.check(ledger, month, None, 10.0, Decimal(500), top=5))
         if in_month:
-            done["anomalies"] = attempt("anomalies", ledger_files, lambda: anomalies.check(in_month))
+            done["anomalies"] = attempt("anomalies", ledger_files, lambda: anomalies.check(in_month, merged=merged))
         else:
             done["anomalies"] = not_run(f"the ledger has no line in {month}", ledger_files)
 

@@ -37,7 +37,7 @@ import re
 from datetime import date
 
 from quarter import money
-from quarter.nickel import recurring
+from quarter.nickel import ledger_head, recurring
 
 FORMAT = "quarter-proofs-cash/1"
 COLUMNS = ("period", "measure", "first", "second", "difference", "note", "state")
@@ -554,9 +554,12 @@ def compute(
     rules=(),
     tax=None,
     fiscal_year_end: int = 12,
+    one_sided: list | None = None,
 ) -> dict:
     """The proof of cash. bank_files are cash_read.BankFile entries (name, kind, records, statements: the `statements`
-    entries of the file's Ingest header line, closing_minor and coverage); books_items are Ingest's items."""
+    entries of the file's Ingest header line, closing_minor and coverage); books_items are Ingest's items. `one_sided`
+    is the one-sided transactions of the ledgers' Ingest head lines (ledger_head.one_sided): the cash proof measures
+    the bank side, so it uses them as they stand and lists their rows in its notes."""
     first, last = _parse_month(start, "--from"), _parse_month(end, "--to")
     if first > last:
         raise CashError(f"--from {start} is after --to {end}")
@@ -667,6 +670,17 @@ def compute(
         notes.append(f"{len(undated)} books line(s) in other accounts have no date and were left out")
     if merged:
         notes.append(f"{len(merged)} overlapping bank line(s) merged")
+    if one_sided:
+        several = ledger_head.several_files(one_sided)
+        named = "; ".join(
+            f"{e['account']} {ledger_head.cite([(e, n) for n in e['rows']], several)}"
+            + (f" ({', '.join(str(x) for x in (e['source'], e['date']) if x)})" if e["source"] or e["date"] else "")
+            for e in one_sided
+        )
+        notes.append(
+            f"{len(one_sided)} one-sided transaction(s) in the books (the other side is not in the ledger file), used "
+            f"from the side that is shown: {named}"
+        )
 
     balances = statement_closings([s for bf in bank_files if bf.kind == "statement" for s in bf.statements])
 

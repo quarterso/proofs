@@ -90,6 +90,8 @@ def lines(items: list) -> list:
                 "where": f"{i.get('file') or 'books'} entry {rec.get('entry') or n}"
                 + (" (partner unknown)" if single else ""),
                 "single": single,
+                # Quarter Ingest's transaction type (Xero: "Receivable Payment"), or None.
+                "type": rec.get("transaction_type"),
                 "file": i.get("file") or "books",
                 "line": i.get("line"),
                 "entry": str(rec.get("entry") or n),
