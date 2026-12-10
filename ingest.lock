@@ -1,8 +1,8 @@
 {
-  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test downloads this release, checks its SHA-256 against SHA256SUMS and its build attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here. schema_sha256 and the archive hashes were captured from the published, attested v0.3.11 release (quarter-ingest 0.3.11; schema_version 0.1.0; the schema hash is unchanged since v0.3.2). v0.3.4 added Excel workbooks (.xlsx) row for row; v0.3.5 reads a trial balance as trial_balance_line records and gives every ledger_line its row; v0.3.6 adds party and transaction_type to every ledger_line; v0.3.7 reads a receivables aging summary as aging_line records; v0.3.8 reads QuickBooks Online's current general ledger with its Account List (--accounts), Xero Account Transactions (entry_basis, opening_balance_line), a Xero US trial balance, both A/P agings (payable_aging_line), the books currency, and each statement's coverage; v0.3.9 reads more Excel workbooks; v0.3.10 reports each statement's opening balance (opening_minor: BAI2 type code 010, camt.053 OPBD, null for OFX) beside its closing balance in the read's head line; v0.3.11 reads Xero's General Ledger Detail and Account Transactions exports (.xlsx): formulas are never evidence, one-sided and merged transactions are listed in the head line.",
+  "_comment": "The pinned Quarter Ingest release that Quarter Proofs reads through, and the record contract it must speak (R2 spec section 4). The contract test downloads this release, checks its SHA-256 against SHA256SUMS and its build attestation, sets QUARTER_INGEST_BIN, and runs the real-reader tests. A test fails if the binary's contract name or schema hash is not the one pinned here. schema_sha256 and the archive hashes were captured from the published, attested v0.3.12 release (quarter-ingest 0.3.12; schema_version 0.1.0; the schema hash is unchanged since v0.3.2). v0.3.4 added Excel workbooks (.xlsx) row for row; v0.3.5 reads a trial balance as trial_balance_line records and gives every ledger_line its row; v0.3.6 adds party and transaction_type to every ledger_line; v0.3.7 reads a receivables aging summary as aging_line records; v0.3.8 reads QuickBooks Online's current general ledger with its Account List (--accounts), Xero Account Transactions (entry_basis, opening_balance_line), a Xero US trial balance, both A/P agings (payable_aging_line), the books currency, and each statement's coverage; v0.3.9 reads more Excel workbooks; v0.3.10 reports each statement's opening balance (opening_minor: BAI2 type code 010, camt.053 OPBD, null for OFX) beside its closing balance in the read's head line; v0.3.11 reads Xero's General Ledger Detail and Account Transactions exports (.xlsx): formulas are never evidence, one-sided and merged transactions are listed in the head line; v0.3.12 gives MCP read_file the head line beside its records.",
   "tool": "ingest",
   "repo": "quarterso/ingest",
-  "version": "v0.3.11",
+  "version": "v0.3.12",
   "contract": "quarter-files-read/1",
   "schema_version": "0.1.0",
   "schema_sha256": "32d64fc9e696541b42a5eb7a483265e48dae780547a541769f37c9381833f145",
@@ -10,8 +10,8 @@
     "signer_workflow": "quarterso/ingest/.github/workflows/release.yml"
   },
   "archives": {
-    "quarter-ingest-v0.3.11-x86_64-unknown-linux-gnu.tar.gz": "7a370045a2621ad3185f689744e9a240f61912258ed7d0991ef08316e1211a4a",
-    "quarter-ingest-v0.3.11-aarch64-apple-darwin.tar.gz": "2c88103581fa2f08ad247cf0250214ef3d64460143e207b7dd3da93d5c1275e5",
-    "quarter-ingest-v0.3.11-x86_64-apple-darwin.tar.gz": "e66b1e869949a084a8471abb81534eaa94cc588417bb5813f9171be67ac3c8f6"
+    "quarter-ingest-v0.3.12-x86_64-unknown-linux-gnu.tar.gz": "76d1a69a5814e84bfc193050500e9edc2f7d0b9de0d444b3dbbfb447f9b1631b",
+    "quarter-ingest-v0.3.12-aarch64-apple-darwin.tar.gz": "6464a951cc721e560341ed9107cf5e3de06fe2cf074430219f6edb9cfea81a0d",
+    "quarter-ingest-v0.3.12-x86_64-apple-darwin.tar.gz": "c6c67aa68ac786235e04cc27a8400c1a9c09085deef8fcd2d347ac8b97700817"
   }
 }

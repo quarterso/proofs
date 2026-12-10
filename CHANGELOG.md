@@ -6,6 +6,7 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+- Reads through Quarter Ingest 0.3.12 (`ingest.lock`): its MCP read_file also returns the head line (format, one-sided and merged transactions, statements). The contract and schema hash are unchanged.
 ## 0.3.21 (2026-12-09)
 
 - Reads through Quarter Ingest 0.3.11 (`ingest.lock`): Xero's General Ledger Detail and Account Transactions exports. The contract and schema hash are unchanged.
