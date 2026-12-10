@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Write gl-two-one-sided.xlsx: a Xero General Ledger Detail with TWO one-sided payments. Standard library only.
 
