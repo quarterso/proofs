@@ -6,6 +6,8 @@ while the version is below 1.0.0 a minor version may change the public interface
 
 ## Unreleased
 
+## 0.3.21 (2026-12-09)
+
 - Reads through Quarter Ingest 0.3.11 (`ingest.lock`): Xero's General Ledger Detail and Account Transactions exports. The contract and schema hash are unchanged.
 - **cash: statement chains.** A month of daily BAI2 files or weekly camt.053 statements is now judged by chaining the statements on balances (a later opening equals the earlier closing), so a weekend with no file is not a gap. A break shows as `differs` naming both statements; the first or last days of a month with no statement are `not proved`; a month end inside a statement is `computed`. Needs an Ingest that reports `opening_minor`.
 - **Xero ledgers (General Ledger Detail).** `tie-out` (and the tie-out of `close`) reads Ingest's head line: every
@@ -22,11 +24,20 @@ while the version is below 1.0.0 a minor version may change the public interface
   matches Related account names without regard to case. Needs the Quarter Ingest release with the Xero ledger readers; the
   pin (`ingest.lock`) moves with it. See `docs/xero-decisions.md`.
 - Reads through Quarter Ingest 0.3.10 (`ingest.lock`): each statement's opening balance beside its closing balance, and the Excel readers of 0.3.9. The contract and schema hash are unchanged.
-- `quarter-proofs --version` prints the release (`quarter-proofs 0.3.20`), so a fresh download can say what
+- `quarter-proofs --version` prints the release (for example `quarter-proofs 0.3.21`), so a fresh download can say what
   it is.
 - **Known limits (cash statement chains).**
   - One format per account per run: the same account may be written differently by two formats (Ingest masks them differently), so files naming different accounts are refused, and different formats are matched by the last four digits only (the run says so).
   - Two accounts ending in the same four digits read as one.
+
+- Demo runs, bank files synthetic (built from each ledger's own bank lines, so books cash ties by construction):
+  the QuickBooks Online sample company's general ledger ties to its trial balance on all 46 accounts; anomalies lists
+  6 possible duplicates. Its cash run shows receipts and disbursements differing because the ledger is accrual; June's
+  +5,000.00 is an opening-balance-equity deposit counted as revenue without `--classify`; July has no checking line,
+  so a bank CSV cannot show the month: July is not proved and later roll-forwards lose their opening (a statement file
+  with balances avoids this). The Xero demo company's two ledger exports read through Quarter Ingest 0.3.11 with no
+  refusal, 3 entries listed as merged; its cash run: receipts differ by -1,359.48 and disbursements by -2,239.67
+  (accrual), books cash ties.
 
 ## 0.3.20 (2026-12-09)
 
