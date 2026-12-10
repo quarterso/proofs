@@ -24,7 +24,7 @@ while the version is below 1.0.0 a minor version may change the public interface
   matches Related account names without regard to case. Needs the Quarter Ingest release with the Xero ledger readers; the
   pin (`ingest.lock`) moves with it. See `docs/xero-decisions.md`.
 - Reads through Quarter Ingest 0.3.10 (`ingest.lock`): each statement's opening balance beside its closing balance, and the Excel readers of 0.3.9. The contract and schema hash are unchanged.
-- `quarter-proofs --version` prints the release (`quarter-proofs 0.3.20`), so a fresh download can say what
+- `quarter-proofs --version` prints the release (for example `quarter-proofs 0.3.21`), so a fresh download can say what
   it is.
 - **Known limits (cash statement chains).**
   - One format per account per run: the same account may be written differently by two formats (Ingest masks them differently), so files naming different accounts are refused, and different formats are matched by the last four digits only (the run says so).
