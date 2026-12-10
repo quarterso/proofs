@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Write gl-identical-one-sided.xlsx, gl-one-sided-lower-case.xlsx and gl-identical-invoices.xlsx: Xero General Ledger Details. Standard library only.
 
