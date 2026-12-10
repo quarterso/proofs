@@ -95,6 +95,8 @@ jobs:
           if grep -q 'skipped=' cash-tests.log; then echo "cash tests skipped: the pinned quarter-ingest was not used"; exit 1; fi
           python3 -I -W error::ResourceWarning -m unittest discover -s tests -p 'test_proofs_chain.py' 2>&1 | tee chain-tests.log
           if grep -q 'skipped=' chain-tests.log; then echo "chain tests skipped: the pinned quarter-ingest was not used"; exit 1; fi
+          python3 -I -W error::ResourceWarning -m unittest discover -s tests -p 'test_proofs_xero.py' 2>&1 | tee xero-tests.log
+          if grep -q 'skipped=' xero-tests.log; then echo "xero tests skipped: the pinned quarter-ingest was not used"; exit 1; fi
       - name: examples
         run: sh examples/run-all.sh
 
